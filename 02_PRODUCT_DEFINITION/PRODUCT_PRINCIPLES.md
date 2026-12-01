@@ -41,3 +41,23 @@ A high aggregate score should not neutralize a critical defect. The final decisi
 ## 10. The product must be more than an LLM API wrapper
 
 The product value should come from context discovery, evidence gathering, evaluation orchestration, validation, explainability, and decision support—not merely sending a prompt to a model.
+
+## 11. Context must be commit-specific
+
+PR-specific context must be tied to an exact commit. A new commit must not silently reuse a previous commit's PR-specific context.
+
+## 12. Reuse must not compromise freshness
+
+Reusable structural context may be shared across reviews only when its identity and freshness are validated; invalid or stale entries must be refreshed.
+
+## 13. Large workloads must be manageable
+
+The system must not assume every PR requires the same context or processing resources, or fits in a single operation. Large PRs must be broken into manageable processing units.
+
+## 14. Context processing must not depend on one AI context window
+
+Context preparation must be able to continue across capacity limits without losing access to original evidence and structured intermediate results.
+
+## 15. Context lifecycle must be independently managed
+
+Temporary PR context, reusable structural cache, and persisted historical context serve different purposes and must have independent retention and cleanup lifecycles.

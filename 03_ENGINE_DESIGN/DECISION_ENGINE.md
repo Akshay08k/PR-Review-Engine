@@ -2,7 +2,9 @@
 
 ## 1. Purpose
 
-The Decision Engine evaluates a PR using the change and the context gathered for it. It should help a reviewer understand correctness, quality, test confidence, and risk, then provide an explainable recommendation.
+The Decision Engine evaluates a PR using the change and the prepared context bundle delivered by the Context Engine. It should help a reviewer understand correctness, quality, test confidence, and risk, then provide an explainable recommendation.
+
+The Decision Engine is responsible for evaluation and recommendation, not for managing context storage, batching, or cache invalidation.
 
 The exact scoring model is not yet decided.
 

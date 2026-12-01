@@ -17,6 +17,13 @@ This file prevents unresolved topics from being mistaken for decisions.
 - How should conflicting or stale context be handled?
 - Should Git history be searched by default or only when signals justify it?
 - Which work-management and documentation integrations matter first?
+- How should batch size be calculated dynamically?
+- How should related files be grouped for processing?
+- What should the context rollover mechanism preserve?
+- How should cache identity and invalidation work?
+- How should processing checkpoints be stored?
+- How should retryable and permanent failures be classified?
+- What should the detailed retention policy be for each context layer?
 
 ## Decision Engine
 

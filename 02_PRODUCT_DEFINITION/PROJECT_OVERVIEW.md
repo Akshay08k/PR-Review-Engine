@@ -43,7 +43,12 @@ The product should:
 
 ### Context Engine
 
-Discovers and assembles the relevant information needed to understand a PR in its application context.
+Gathers, organizes, prepares, manages, and delivers the relevant information needed to understand a PR in its application context, without evaluating whether the PR is correct or incorrect.
+
+The proposed Context Management direction uses a **Hybrid Context Management with an Ephemeral-First approach** organized into three independently managed layers:
+- **PR Context Session:** commit-specific temporary context and intermediate results for a single review.
+- **Reusable Context Cache:** validated structural information (such as parsed structures, symbols, and dependencies) selectively reused across reviews.
+- **Context History:** persisted historical PRs, review discussions, and changes retrieved as historical evidence when relevant.
 
 ### Decision Engine
 

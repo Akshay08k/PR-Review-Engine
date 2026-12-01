@@ -6,6 +6,12 @@ The Context Engine aims to build a relevant understanding of a Pull Request and 
 
 It addresses the problem that reviewers manually gather information from multiple places before they can confidently evaluate a change.
 
+### Responsibility boundary
+
+The Context Engine is responsible for gathering, organizing, preparing, managing, and delivering context to the Decision Engine.
+
+It is **not** responsible for evaluating whether a PR is correct or incorrect. Evaluation, finding classification, and recommendation belong to the Decision Engine.
+
 ## 2. Starting point
 
 The PR is the natural starting point. The engine should inspect the change and use it to guide further discovery.
@@ -75,7 +81,155 @@ Diff and repository context, perhaps with commit messages.
 
 The review should still proceed where possible. The output should identify limitations and avoid claiming that unavailable requirements were verified.
 
-## 6. Context representation — open design
+## 6. Context Management architecture — proposed direction
+
+**Status:** Proposed approach (not a finalized implementation specification).
+
+The proposed direction is **Hybrid Context Management with an Ephemeral-First approach**. Rather than treating all context uniformly, Context Management is organized into **three independently managed layers** with distinct purposes and lifecycles.
+
+### Layer 1 — PR Context Session
+
+**Purpose:** Manage context specific to an individual PR review.
+
+**Proposed characteristics:**
+- Each PR review receives its own dedicated context session.
+- Every session is tied to an exact commit SHA.
+- It manages intermediate processing results and the final consolidated context bundle.
+- Temporary context can be reused during the same review.
+- A new commit must not silently reuse a previous commit's PR-specific context.
+- Sessions expire automatically according to their retention policy.
+
+### Layer 2 — Reusable Context Cache
+
+**Purpose:** Avoid repeatedly performing expensive context preparation when previously generated information is still valid.
+
+**Potential reusable information:**
+- Parsed file structures.
+- Symbol and dependency information.
+- File fingerprints.
+- Other reusable structural processing results.
+
+**Proposed characteristics:**
+- Cache entries can be reused across PR reviews.
+- Cache identity and freshness must be validated before reuse.
+- Invalid or stale entries must be refreshed.
+- The reusable cache has a lifecycle independent of PR Context Sessions.
+
+Selective reuse is the guiding principle: not every type of context should be cached.
+
+### Layer 3 — Context History
+
+**Purpose:** Preserve selected historical knowledge that may improve future PR reviews.
+
+**Potential historical information:**
+- Previous PR history.
+- Previous review discussions and decisions.
+- Historical code changes.
+- Relevant follow-up changes.
+
+**Proposed characteristics:**
+- Historical information is persisted separately from temporary PR sessions and the reusable cache.
+- It can be retrieved when relevant to a future review.
+- Old decisions are treated as historical evidence, not automatically as current business rules.
+- It has an independent retention policy.
+
+These three layers differ in purpose and lifecycle; expiring or cleaning up one layer must not implicitly invalidate or delete the others.
+
+## 7. Context lifecycle — proposed flow
+
+At a high level, the Context Engine manages the following lifecycle for a PR review:
+
+1. PR review starts.
+2. A commit-specific PR Context Session is created.
+3. The Reusable Context Cache is checked.
+4. Valid reusable information is retrieved.
+5. Missing or invalid information is prepared.
+6. Large workloads are processed in manageable units.
+7. Intermediate results are maintained within the session.
+8. Context is consolidated into a structured bundle.
+9. The bundle is handed over to the Decision Engine.
+10. The temporary PR Context Session eventually expires and is cleaned up.
+
+The Decision Engine consumes the prepared context bundle and is **not** responsible for managing context storage, batching, or cache invalidation.
+
+## 8. Context size and resource management
+
+**Status:** Proposed direction; exact algorithms and budgets remain open.
+
+The system must not assume that every PR needs the same amount of context or processing resources, nor that an entire PR can always be processed in a single operation or fit into one AI context window.
+
+In particular, while unusually large PRs—such as agentic-AI-generated PRs containing 400 or more changed files—are not the normal case, the architecture must be able to handle them.
+
+### Batch-Based Context Processing
+
+**Proposed direction:** The Context Engine should eventually support:
+
+1. Breaking large workloads into manageable processing units.
+2. Processing units independently where appropriate.
+3. Grouping related files when their relationships require joint analysis.
+4. Saving intermediate processing results.
+5. Combining results into a consolidated context bundle.
+
+No fixed batch size (such as 100 files) is established as a final decision. Actual grouping and batch sizing should eventually consider:
+- File count.
+- File size.
+- Token consumption.
+- Structural complexity.
+- Relationships and dependencies between files.
+- Available processing resources.
+
+### Context Rollover
+
+When an AI processing context approaches its available capacity, the engine should support **context rollover**:
+
+- Preserve the important information from completed work.
+- Generate a structured summary of progress.
+- Retain references to original files, code locations, and evidence.
+- Carry forward unresolved items and relevant relationships.
+- Continue processing using a fresh context window.
+
+**Important:** Do not rely only on summaries, as summaries may lose technical details. Original evidence and structured intermediate results must remain accessible so later processing can refer back to them. The overall process should continue without requiring all information to fit into a single AI context window.
+
+*Open design details:* The exact batching algorithm, context budget calculation, and rollover mechanism remain unresolved.
+
+## 9. Failure handling and recovery
+
+**Status:** Fundamental system requirement (proposed capabilities; detailed policies remain open).
+
+Failure handling is a core requirement of the Context Engine. The system should support:
+
+- Configurable maximum retry counts.
+- Automatic retries for retryable failures.
+- Appropriate retry delays.
+- Recording failure details.
+- Avoiding unnecessary repetition of successfully completed processing.
+- Distinguishing retryable failures from permanent failures.
+
+Once the maximum retry count is reached, the review should be marked unsuccessful rather than retrying indefinitely. The system must not imply that it can always recover from every failure.
+
+The user-facing experience on failure should be graceful. Example message:
+
+> "We couldn't complete the PR review right now. Our system has recorded the issue, and we're looking into it. Please try again later."
+
+*Open design and implementation decisions:* Detailed retry policies, failure classification rules, recovery checkpoints, and retry configurations remain open.
+
+## 10. Retention and cleanup policies
+
+**Status:** Initial default proposed; detailed per-layer policies remain open.
+
+- **Initial default (Proposed):** Default temporary PR Context Session retention is **7 days**.
+- Expired PR Context Sessions are removed automatically.
+- A scheduled cleanup process periodically identifies and removes expired sessions.
+- Cleanup must not unintentionally delete the Reusable Context Cache or Context History.
+- Different context layers must have independent retention policies.
+
+### Future monetization consideration
+
+**Status:** Future consideration (not finalized).
+
+Retention duration may eventually vary by subscription plan (for example, different plans offering different retention windows). Subscription plans and commercial durations are not finalized at this stage, but the system should conceptually support configurable retention rather than hardcoding seven days into every part of the design.
+
+## 11. Context representation — open design
 
 A future design needs to decide how discovered information is represented and stored for evaluation. Possible metadata to consider:
 
@@ -90,7 +244,7 @@ A future design needs to decide how discovered information is represented and st
 
 These are design considerations, not a finalized schema.
 
-## 7. Important open questions
+## 12. Important open questions
 
 - How does the engine identify relevant symbols and dependencies?
 - How far should it follow callers and callees?
@@ -100,7 +254,14 @@ These are design considerations, not a finalized schema.
 - How should it handle conflicting sources?
 - How should context be bounded, ranked, and deduplicated?
 - Which integrations are necessary for an initial prototype?
+- How should batch size be calculated dynamically?
+- How should related files be grouped for processing?
+- What should the context rollover mechanism preserve?
+- How should cache identity and invalidation work?
+- How should processing checkpoints be stored?
+- How should retryable and permanent failures be classified?
+- What should the detailed retention policy be for each context layer?
 
-## 8. Current boundary
+## 13. Current boundary
 
 Security, repository permissions, data handling, tenant isolation, and compliance are important but intentionally deferred for a separate design discussion. This document does not authorize access to any repository or external system.

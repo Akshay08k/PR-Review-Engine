@@ -21,7 +21,7 @@ This documentation captures the product direction and decisions discussed so far
 
 The project is currently exploring two core capabilities:
 
-- **Context Engine:** discover and assemble relevant context for a Pull Request.
+- **Context Engine:** discover, prepare, manage, and deliver relevant context for a Pull Request.
 - **Decision Engine:** evaluate the PR using available evidence and produce an explainable assessment and recommendation.
 
 Security, permissions, compliance architecture, detailed technology choices, and implementation framework are intentionally deferred.
