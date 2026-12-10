@@ -11,11 +11,11 @@ Before proposing changes or implementation:
 5. Read `04_DISCOVERY/OPEN_QUESTIONS.md`.
 6. Read the latest `01_PROJECT_GOVERNANCE/PROGRESS.md`.
 
-## 2. Preserve the discovery-stage status
+## 2. Preserve iterative implementation & decision discipline
 
-This project is still defining its product behavior. Do not treat proposed ideas as approved architecture.
+This project has shifted from initial discovery to iterative module-by-module implementation (**Build → Observe → Evaluate → Refine → Integrate**). Do not treat `Proposed` ideas as `Confirmed` architecture, and do not present future capabilities as implemented.
 
-Do not choose a programming language, framework, database, LLM provider, vector database, hosting model, repository integration, or scoring formula unless the project owner explicitly asks for a recommendation or decision.
+Follow the confirmed technology baseline (`TypeScript`, `Node.js LTS`, `Angular`, `PostgreSQL`, `Tree-sitter`, `Roslyn` for C#, `Git CLI`, `ripgrep`/indexed search, provider-independent AI adapter, `Docker`). Do not introduce `Deferred` technologies (`Rust`, `Go`, `Python`, `Redis`, dedicated message broker, graph database, microservices) or prematurely finalize `Open` choices (`NestJS` vs. `Fastify`, specific LLM provider/model, durable job-processing mechanism, scoring formula) without a documented reason and project-owner decision.
 
 ## 3. Do not silently expand scope
 
@@ -66,4 +66,4 @@ If a task requires choosing between materially different product directions or t
 
 ## 8. Implementation readiness
 
-Do not begin large-scale implementation based only on this initial documentation. First clarify the required behavior and obtain explicit direction from the project owner.
+Implement confirmed modules iteratively one module at a time (`Build → Observe → Evaluate → Refine → Integrate`), testing each module independently and inspecting actual runtime outputs before integrating. Do not implement deferred decisions without a concrete need exposed by implementation and explicit direction from the project owner.

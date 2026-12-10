@@ -8,9 +8,17 @@ It addresses the problem that reviewers manually gather information from multipl
 
 ### Responsibility boundary
 
-The Context Engine is responsible for gathering, organizing, preparing, managing, and delivering context to the Decision Engine.
+The Context Engine is responsible for gathering, organizing, preparing, managing, and delivering context to the Decision Engine, preserving a **PR diff-first** approach and retrieving relevant repository context rather than loading the entire codebase.
 
 It is **not** responsible for evaluating whether a PR is correct or incorrect. Evaluation, finding classification, and recommendation belong to the Decision Engine.
+
+It is also distinct from **Repository Intelligence**, which serves as the shared, reusable, source-code-first foundation (progressively analyzing file structures, symbols, imports, references, dependencies, data interactions, and execution paths via incremental indexing) consumed by both the Context Engine and Impact Analysis.
+
+### Implementation context (confirmed technology baseline)
+
+The Context Engine is implemented as part of the modular **TypeScript** backend on **Node.js (LTS)**, initiated through an on-demand PR review processing workflow with background worker separation. It leverages **PostgreSQL** (relational storage and graph-like relationship traversal initially, keeping persistent repository knowledge separate from temporary PR context and context cache), **Git CLI**, and **ripgrep and indexed search**, while consuming **Repository Intelligence** (which uses **Tree-sitter** for common syntax-level parsing and specialized analyzers such as **Roslyn** for C# semantic analysis).
+
+Unresolved context retrieval, ranking, and batching algorithms remain open until implementation provides evidence.
 
 ## 2. Starting point
 
@@ -85,7 +93,7 @@ The review should still proceed where possible. The output should identify limit
 
 **Status:** Proposed approach (not a finalized implementation specification).
 
-The proposed direction is **Hybrid Context Management with an Ephemeral-First approach**. Rather than treating all context uniformly, Context Management is organized into **three independently managed layers** with distinct purposes and lifecycles.
+The proposed direction is **Hybrid Context Management with an Ephemeral-First approach**. Rather than treating all context uniformly, Context Management is organized into **three independently managed layers** with distinct purposes and lifecycles—and remains distinct from persistent **Repository Intelligence** (the shared codebase-analysis foundation).
 
 ### Layer 1 — PR Context Session
 
@@ -111,9 +119,9 @@ The proposed direction is **Hybrid Context Management with an Ephemeral-First ap
 
 **Proposed characteristics:**
 - Cache entries can be reused across PR reviews.
-- Cache identity and freshness must be validated before reuse.
+- Cache identity and freshness must be validated using repository revisions and content changes before reuse.
 - Invalid or stale entries must be refreshed.
-- The reusable cache has a lifecycle independent of PR Context Sessions.
+- The reusable cache has a lifecycle independent of PR Context Sessions and persistent Repository Intelligence.
 
 Selective reuse is the guiding principle: not every type of context should be cached.
 

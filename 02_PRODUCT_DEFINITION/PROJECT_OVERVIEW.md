@@ -41,20 +41,28 @@ The product should:
 
 ## 4. Core product pillars
 
+### Repository Intelligence
+
+A shared, reusable, source-code-first foundation—not built exclusively for Impact Analysis. It progressively analyzes file structures, symbols, imports, references, dependencies, data interactions, and execution paths via incremental indexing, without prematurely committing to a particular graph database or unnecessarily deep analysis strategy.
+
 ### Context Engine
 
-Gathers, organizes, prepares, manages, and delivers the relevant information needed to understand a PR in its application context, without evaluating whether the PR is correct or incorrect.
+Gathers, organizes, prepares, manages, and delivers the relevant information needed to understand a PR in its application context, without evaluating whether the PR is correct or incorrect. It follows a PR diff-first approach and retrieves relevant context rather than loading the entire codebase.
 
-The proposed Context Management direction uses a **Hybrid Context Management with an Ephemeral-First approach** organized into three independently managed layers:
+The proposed Context Management direction uses a **Hybrid Context Management with an Ephemeral-First approach** organized into three independently managed layers (distinct from persistent Repository Intelligence):
 - **PR Context Session:** commit-specific temporary context and intermediate results for a single review.
-- **Reusable Context Cache:** validated structural information (such as parsed structures, symbols, and dependencies) selectively reused across reviews.
+- **Reusable Context Cache:** validated structural information selectively reused across reviews.
 - **Context History:** persisted historical PRs, review discussions, and changes retrieved as historical evidence when relevant.
+
+### Impact Analysis
+
+Consumes **Repository Intelligence** rather than owning a separate repository model. It uses available source-level relationships to identify potentially affected code, refining impact identification, ranking, and retrieval as implementation provides evidence.
 
 ### Decision Engine
 
-Evaluates the PR using available context and evidence, identifies findings and risks, and produces an assessment and recommendation.
+Evaluates the PR using the prepared context bundle and available evidence, identifies evidence-backed findings and risks, and produces a score and explainable recommendation. Confirmed evaluation capabilities are implemented first, while unresolved scoring details remain open until practical evaluation provides evidence.
 
-These are conceptual product components. Their technical boundaries and implementation are not yet finalized.
+These are conceptual product components with distinct module boundaries. Their detailed internal implementations are refined iteratively.
 
 ## 5. Intended outcome
 
@@ -76,5 +84,27 @@ The following are not currently defined as part of the initial product scope:
 - Automatically approving or merging PRs.
 - A finalized dashboard or analytics product.
 - A finalized security and permissions architecture.
-- A specific LLM provider, model, framework, or programming language.
+- A specific LLM provider, model, or finalized Node.js framework (`NestJS` vs. `Fastify`).
 - A finalized scoring formula or threshold system.
+
+## 7. Confirmed development approach
+
+Rather than attempting to finalize every architectural detail before coding, the project follows an iterative **Build → Observe → Evaluate → Refine → Integrate** approach:
+
+1. Implement architectural decisions that are already confirmed.
+2. Develop and test the system module by module.
+3. Inspect actual runtime behavior and generated outputs.
+4. Identify missing functionality, unnecessary complexity, inefficiencies, and architectural gaps.
+5. Refine implementations based on evidence and integrate verified modules.
+6. Make additional architectural decisions when implementation exposes a genuine need for them.
+
+## 8. Technology architecture baseline
+
+The product uses a modular **TypeScript** backend on **Node.js (LTS)**, packaged with **Docker**, paired with an **Angular** frontend and **PostgreSQL** as the primary database:
+
+- **Modular backend & worker separation:** Begins as a modular backend rather than microservices, with API and background worker responsibilities logically separated. PR reviews are initiated through an on-demand processing workflow, with durable PostgreSQL-backed job processing evaluated first.
+- **Repository Intelligence (shared foundation):** Maintains reusable, incrementally updated repository indexes in PostgreSQL (using relational storage and graph-like relationship traversal initially). Uses **Tree-sitter** for common syntax-level parsing across languages, **Roslyn** for deeper C# semantic analysis, **Git CLI** for repository operations, and **ripgrep** and indexed search for repository text search. The TypeScript backend does not limit supported repository languages.
+- **Context Engine & Impact Analysis:** Consume Repository Intelligence; Context Engine selects and assembles relevant context bundles while keeping persistent repository knowledge separate from temporary PR context and reusable context cache.
+- **Decision Engine:** Evaluates changes, validates deterministic and reasoned evidence, produces findings and PR scores, and integrates with LLMs through a **provider-independent AI adapter**.
+
+Deferred technologies (`Rust`, `Go`, `Python`, `Redis`, dedicated message brokers, graph databases, and microservices) are intentionally postponed until workload or architectural evidence justifies them.

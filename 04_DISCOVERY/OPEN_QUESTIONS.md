@@ -1,15 +1,47 @@
-# Open Questions and Deferred Decisions
+# Decisions, Open Questions, and Deferred Areas
 
-This file prevents unresolved topics from being mistaken for decisions.
+This file tracks confirmed architectural decisions, items currently under implementation, questions deferred until implementation provides evidence, and genuine questions newly identified during implementation.
 
-## Product definition
+Do not convert assumptions, suggestions, or proposed solutions into `Confirmed` decisions.
 
+---
+
+## 1. Confirmed (Explicitly Agreed Architectural Decisions)
+
+- **Development workflow:** Iterative module-by-module implementation following **Build → Observe → Evaluate → Refine → Integrate**; additional architectural decisions are made when implementation exposes a genuine need.
+- **Repository Intelligence:** Shared, reusable, source-code-first foundation (not built exclusively for Impact Analysis); progressively analyzes file structures, symbols, imports, references, dependencies, data interactions, and execution paths via incremental indexing; no premature commitment to a particular graph database or unnecessarily deep analysis strategy.
+- **Context Engine:** PR diff-first retrieval of relevant repository context rather than loading the entire codebase; clear separation between persistent Repository Intelligence, Reusable Context Cache, temporary PR Context Sessions, and Context History; support for large PRs, bounded processing, checkpoints, and context handoff/rollover; freshness validation using repository revisions and content changes.
+- **Impact Analysis:** Consumes Repository Intelligence rather than owning a separate repository model; uses source-level relationships to identify potentially affected code; refines identification, ranking, and retrieval based on implementation evidence.
+- **Decision Engine:** Consumes a prepared context bundle to evaluate code changes and produce evidence-backed findings, a score, and a recommendation; implement confirmed evaluation capabilities first while keeping unresolved scoring details open until practical evaluation provides evidence.
+- **Technology baseline (`2026-12-10`):**
+  - **Primary backend & runtime:** TypeScript on Node.js (LTS), beginning as a modular backend with logically separated API and background worker responsibilities and an on-demand PR review processing workflow.
+  - **Frontend & packaging:** Angular frontend; Docker deployment packaging.
+  - **Storage:** PostgreSQL as primary database (relational storage and graph-like relationship traversal initially, keeping persistent repository knowledge separate from temporary PR context and context cache).
+  - **Analysis & search:** Tree-sitter (common syntax-level parsing), Roslyn (specialized C# semantic analysis), Git CLI, ripgrep and indexed search; Repository Intelligence remains language-agnostic at the architecture level.
+  - **AI integration:** Provider-independent adapter.
+
+---
+
+## 2. Under Implementation
+
+- *None yet.* Confirmed modules are ready for module-by-module implementation (see `01_PROJECT_GOVERNANCE/PROGRESS.md`).
+
+---
+
+## 3. Deferred (Postponed Until Implementation Provides Evidence)
+
+These topics are intentionally postponed rather than resolved prematurely.
+
+### Product definition
 - What precise decision should the PR Review Engine help a reviewer make?
 - Should the primary output be merge safety, overall review quality, or separate assessments?
 - Which users and repository workflows should the first version support?
 
-## Context Engine
+### Repository Intelligence & Impact Analysis
+- How deep should progressive analysis (data interactions, execution paths) go in early iterations?
+- How should impact identification, ranking, and retrieval be refined based on observed PRs?
 
+### Context Engine
 - What is the minimum viable set of context sources?
 - How should relevant code be discovered from a diff?
 - How should callers, callees, related implementations, and tests be selected?
@@ -25,8 +57,7 @@ This file prevents unresolved topics from being mistaken for decisions.
 - How should retryable and permanent failures be classified?
 - What should the detailed retention policy be for each context layer?
 
-## Decision Engine
-
+### Decision Engine
 - What are the final evaluation categories?
 - What does the score represent?
 - Which evidence is deterministic and which requires AI reasoning?
@@ -35,17 +66,22 @@ This file prevents unresolved topics from being mistaken for decisions.
 - What should happen when a critical finding exists despite a high score?
 - What recommendation states and thresholds should exist?
 
-## Technology and architecture
-
-- What language and framework should be used?
-- What model/provider strategy is appropriate?
-- What analysis tools should be integrated?
-- How should context be represented, indexed, and retrieved?
+### Technology and architecture
+- **Specific Node.js framework (`Open`):** `NestJS` versus `Fastify` remains open.
+- **Job-processing implementation (`Open` / `Deferred`):** Initially evaluate a durable PostgreSQL-backed job mechanism; a dedicated queue can be considered later.
+- **AI provider / model selection:** Specific LLM provider and model choices behind the confirmed provider-independent adapter.
+- **Rust (`Deferred`, not rejected):** May be introduced later for measured performance-sensitive components.
+- **Go (`Deferred`, not rejected):** No initial requirement.
+- **Python (`Deferred`, not rejected):** No initial requirement.
+- **Redis (`Deferred`, not rejected):** Deferred until workload and concurrency justify it.
+- **Dedicated message broker (`Deferred`, not rejected):** Deferred.
+- **Graph database (`Deferred`, not rejected):** Deferred; prefer relational storage and graph-like relationship traversal initially.
+- **Microservices (`Deferred`, not rejected):** Deferred until module boundaries or scaling requirements justify them.
+- How should context be represented, indexed, and retrieved in PostgreSQL?
 - What validation strategy should be used for AI findings?
-- What is the initial deployment and operating model?
+- What is the initial deployment and operating model (beyond confirmed Docker packaging)?
 
-## Security and compliance — deferred
-
+### Security and compliance
 - Repository access and authorization.
 - Data retention and deletion.
 - Tenant isolation.
@@ -53,4 +89,10 @@ This file prevents unresolved topics from being mistaken for decisions.
 - Auditability and compliance requirements.
 - Whether and how source code may be sent to external model providers.
 
-These topics are deliberately deferred, not resolved.
+---
+
+## 4. Newly Identified (During Implementation)
+
+Genuine architectural or technical questions discovered while building and testing modules should be recorded here.
+
+- *None recorded yet.*

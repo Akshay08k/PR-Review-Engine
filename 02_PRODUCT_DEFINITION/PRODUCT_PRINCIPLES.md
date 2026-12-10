@@ -61,3 +61,15 @@ Context preparation must be able to continue across capacity limits without losi
 ## 15. Context lifecycle must be independently managed
 
 Temporary PR context, reusable structural cache, and persisted historical context serve different purposes and must have independent retention and cleanup lifecycles.
+
+## 16. Repository intelligence is a shared foundation
+
+Repository Intelligence is a reusable, source-code-first foundation shared across consumers such as Impact Analysis and the Context Engine, rather than duplicated per module.
+
+## 17. Build, observe, and refine iteratively
+
+Confirmed capabilities are implemented and verified module by module (**Build → Observe → Evaluate → Refine → Integrate**). Deferred architectural details are resolved when practical implementation exposes a genuine need.
+
+## 18. Modular, language-agnostic analysis with specialized analyzers
+
+Build the application backend in a primary language (`TypeScript` on `Node.js LTS`) using a modular architecture, while keeping Repository Intelligence language-agnostic—combining common syntax-level parsing (`Tree-sitter`) with specialized semantic analyzers (such as `Roslyn` for C#) where deeper semantic understanding is needed.

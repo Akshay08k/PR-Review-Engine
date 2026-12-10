@@ -1,12 +1,12 @@
 # PR Review Engine
 
-> Working project documentation — initial discovery stage
+> Working project documentation — iterative module-by-module implementation (`Build → Observe → Evaluate → Refine → Integrate`)
 
 ## Purpose
 
-This documentation captures the product direction and decisions discussed so far. It is intended to give future human contributors and AI coding agents a shared understanding of the project before implementation begins.
+This documentation captures the confirmed product direction, module boundaries, architectural principles, and open/deferred questions for the PR Review Engine.
 
-**Important:** This is a product-discovery baseline, not a finalized technical specification. Do not assume that open questions have been decided.
+**Important:** Confirmed architectural principles guide module-by-module implementation, while unresolved details remain classified as `Deferred` or `Newly Identified` until implementation provides evidence. Do not treat proposals or assumptions as confirmed decisions.
 
 ## Start here
 
@@ -19,20 +19,36 @@ This documentation captures the product direction and decisions discussed so far
 
 ## Current scope
 
-The project is currently exploring two core capabilities:
+The project is structured around four core conceptual components:
 
-- **Context Engine:** discover, prepare, manage, and deliver relevant context for a Pull Request.
-- **Decision Engine:** evaluate the PR using available evidence and produce an explainable assessment and recommendation.
+- **Repository Intelligence:** shared, source-code-first foundation that progressively analyzes code structures, symbols, imports, references, dependencies, data interactions, and execution paths via incremental indexing.
+- **Context Engine:** PR diff-first component that discovers, prepares, manages, and delivers relevant context bundles while maintaining separate lifecycles for temporary PR sessions, reusable context cache, and historical context.
+- **Impact Analysis:** consumes Repository Intelligence to identify potentially affected code using source-level relationships.
+- **Decision Engine:** evaluates the PR using the prepared context bundle and available evidence to produce evidence-backed findings, a score, and an explainable recommendation.
 
-Security, permissions, compliance architecture, detailed technology choices, and implementation framework are intentionally deferred.
+Security, permissions, compliance architecture, and unresolved scoring/framework/job-processing details remain intentionally deferred until implementation provides sufficient evidence.
 
-## Status vocabulary
+## Confirmed technology baseline
 
-- **Discussed:** raised and explored in conversation.
+The following technology baseline is confirmed for implementation (not yet implemented in code):
+
+- **Backend & runtime:** TypeScript on Node.js (LTS), beginning with a modular backend (logically separating API and background worker responsibilities)
+- **Frontend:** Angular
+- **Database:** PostgreSQL (relational storage and graph-like relationship traversal initially)
+- **Code & repository analysis:** Tree-sitter (common syntax-level parsing), Roslyn (specialized C# semantic analysis), Git CLI, and ripgrep / indexed search
+- **AI & packaging:** Provider-independent AI adapter, Docker
+
+Framework selection (`NestJS` vs. `Fastify`), durable job-processing mechanism details, `Redis`, dedicated message brokers, graph databases, microservices, and `Rust`/`Go`/`Python` remain `Open` or `Deferred`.
+
+## Status & decision vocabulary
+
+- **Confirmed:** explicitly agreed architectural or product decision.
+- **Under Implementation:** confirmed decision currently being developed or tested.
 - **Proposed:** a candidate direction, not yet approved as final.
 - **Agreed principle:** a guiding principle accepted in discussion.
-- **Open:** requires a future decision.
-- **Deferred:** intentionally postponed.
-- **Implemented:** built and verified in the project.
+- **Deferred:** intentionally postponed until implementation provides sufficient evidence.
+- **Newly Identified:** genuine question discovered during implementation.
+- **Implemented:** built in code (not yet verified unless tested).
+- **Tested and Verified:** built and verified with passing tests and inspected outputs.
 
-Do not change a status to `Agreed` or `Implemented` without evidence.
+Do not change a status to `Confirmed`, `Implemented`, or `Tested and Verified` without evidence.

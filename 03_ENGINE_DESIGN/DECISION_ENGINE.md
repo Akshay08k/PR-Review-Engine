@@ -6,6 +6,8 @@ The Decision Engine evaluates a PR using the change and the prepared context bun
 
 The Decision Engine is responsible for evaluation and recommendation, not for managing context storage, batching, or cache invalidation.
 
+Under the confirmed iterative development approach (**Build → Observe → Evaluate → Refine → Integrate**), the Decision Engine will be implemented in **TypeScript** on **Node.js (LTS)** as part of the modular backend, using a **provider-independent AI adapter** for reasoned analysis alongside deterministic tools. Confirmed evaluation capabilities are implemented first, while unresolved scoring details remain open until practical evaluation provides useful evidence.
+
 The exact scoring model is not yet decided.
 
 ## 2. Candidate evaluation dimensions

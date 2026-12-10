@@ -1,38 +1,48 @@
 # AGENTS.md — PR Review Engine
 
-This file consolidates working context and operational rules extracted from the repository documentation so AI agents and contributors have an accurate baseline before acting.
+This file consolidates working context, architectural boundaries, and development workflow rules for AI agents and contributors.
 
 ## 1. Project Identity & Current Status
 
 - **Project:** PR Review Engine
-- **Stage:** Product discovery (`Initial product direction documented`, `Implementation status: Not started / not specified`, baseline dated `2026-11-25` per `01_PROJECT_GOVERNANCE/PROGRESS.md`).
-- **Repository contents:** Product-discovery Markdown docs only—no application code, tests, build configuration, or finalized architecture exists yet.
+- **Stage:** Iterative module-by-module implementation (`Build → Observe → Evaluate → Refine → Integrate`), shifted from initial product discovery on `2026-12-10` per `01_PROJECT_GOVERNANCE/PROGRESS.md`.
+- **Repository contents:** Documentation baseline only so far; module-by-module implementation is beginning (do not mark any module implemented or verified without code and test evidence).
 - **Vision (`02_PRODUCT_DEFINITION/PROJECT_OVERVIEW.md`):** Help human reviewers make faster, more consistent, evidence-based PR decisions. This is **not** a thin LLM diff-comment wrapper and **not** a replacement for human accountability.
-- **Current scope (`README.md`):** Two conceptual pillars—**Context Engine** and **Decision Engine**. Security, permissions, compliance architecture, tech stack, and implementation framework are intentionally **deferred**.
+- **Confirmed Development Direction:**
+  1. Implement architectural decisions that are already confirmed.
+  2. Develop the system module by module.
+  3. Test each module independently.
+  4. Inspect actual runtime behavior and generated outputs.
+  5. Identify missing functionality, unnecessary complexity, inefficiencies, and architectural gaps.
+  6. Refine the implementation based on evidence.
+  7. Integrate modules and verify that their responsibilities and interfaces fit together.
+  - Additional architectural decisions are made when implementation exposes a genuine need for them.
 
-### Status Vocabulary (`README.md`)
-Use these labels strictly and never upgrade a status to `Agreed` or `Implemented` without evidence:
-- `Discussed` — raised and explored in conversation
-- `Proposed` — candidate direction, not yet approved as final
-- `Agreed principle` — guiding principle accepted in discussion
-- `Open` — requires a future decision
-- `Deferred` — intentionally postponed
-- `Implemented` — built and verified in the project
+### Status & Decision Vocabulary (`README.md`, `04_DISCOVERY/OPEN_QUESTIONS.md`)
+Use these labels strictly and never upgrade a status to `Confirmed`, `Implemented`, or `Verified` without evidence:
+- `Confirmed` — Explicitly agreed architectural or product decision.
+- `Under Implementation` — Confirmed decision currently being developed or tested.
+- `Proposed` — Candidate direction, not yet approved as final.
+- `Agreed principle` — Guiding principle accepted in discussion.
+- `Deferred` — Intentionally postponed until implementation provides sufficient evidence.
+- `Newly Identified` — Genuine question discovered during implementation.
+- `Implemented` — Built in code (not yet verified unless tested).
+- `Tested and Verified` — Built and verified with passing tests and inspected outputs.
 
 ---
 
 ## 2. Source-of-Truth Documentation Map
 
-Read these in order before proposing structural changes or implementation (`README.md`, `01_PROJECT_GOVERNANCE/AGENT_GUIDE.md`):
+Read relevant documents before modifying a module:
 
 1. `README.md` — Entry point, scope boundaries, reading order, and status vocabulary.
-2. `02_PRODUCT_DEFINITION/PROJECT_OVERVIEW.md` — Vision, problem statement, 7-step proposed product workflow, intended reviewer outcomes, and non-goals.
-3. `02_PRODUCT_DEFINITION/PRODUCT_PRINCIPLES.md` — The 10 agreed/established guiding principles.
-4. `03_ENGINE_DESIGN/CONTEXT_ENGINE.md` — Pillar 1: context discovery starting points, 13 candidate sources, context tiers, metadata considerations, and open questions.
-5. `03_ENGINE_DESIGN/DECISION_ENGINE.md` — Pillar 2: 6 candidate evaluation dimensions, evidence types, 3-tier finding classification, scoring options, and open questions.
-6. `04_DISCOVERY/OPEN_QUESTIONS.md` — Unresolved product, engine, tech, and deferred security/compliance questions.
-7. `01_PROJECT_GOVERNANCE/PROGRESS.md` — Status source of truth, completed docs checklist, unresolved decisions, suggested discussion order, and update log protocol.
-8. `01_PROJECT_GOVERNANCE/AGENT_GUIDE.md` — Contributor and AI agent rules (uncertainty labeling, traceability, scope discipline, and implementation gates).
+2. `02_PRODUCT_DEFINITION/PROJECT_OVERVIEW.md` — Vision, problem statement, core components, and non-goals.
+3. `02_PRODUCT_DEFINITION/PRODUCT_PRINCIPLES.md` — Agreed guiding principles (1–18).
+4. `03_ENGINE_DESIGN/CONTEXT_ENGINE.md` — Context Engine responsibilities, 3-layer Context Management, large-PR batching/rollover, failure handling, and retention.
+5. `03_ENGINE_DESIGN/DECISION_ENGINE.md` — Decision Engine evaluation dimensions, evidence types, finding classification, and open scoring questions.
+6. `04_DISCOVERY/OPEN_QUESTIONS.md` — Confirmed, Under Implementation, Deferred, and Newly Identified questions.
+7. `01_PROJECT_GOVERNANCE/PROGRESS.md` — Implementation-oriented progress tracker and update log.
+8. `01_PROJECT_GOVERNANCE/AGENT_GUIDE.md` — Contributor and AI agent rules.
 
 ---
 
@@ -48,76 +58,93 @@ Read these in order before proposing structural changes or implementation (`READ
 8. **Avoid indiscriminate collection:** Retrieve context relevant to the change and review question; do not ingest everything blindly.
 9. **Scores must not hide blockers:** High aggregate scores must not neutralize critical defects.
 10. **More than an LLM API wrapper:** Value comes from discovery, evidence gathering, evaluation orchestration, validation, explainability, and decision support.
+11. **Context must be commit-specific:** PR-specific context must be tied to an exact commit; a new commit must not silently reuse a previous commit's PR-specific context.
+12. **Reuse must not compromise freshness:** Reusable structural context may be shared only after validating identity and freshness; stale entries must be refreshed.
+13. **Large workloads must be manageable:** Break large PRs (including 400+ file PRs) into manageable processing units.
+14. **Context processing must not depend on one AI context window:** Support rollover while keeping original evidence and structured intermediate results accessible.
+15. **Context lifecycle must be independently managed:** Temporary PR sessions, reusable structural cache, and historical context have independent retention and cleanup lifecycles.
+16. **Repository intelligence is a shared foundation:** Source-code-first, progressive, incremental repository intelligence is shared rather than duplicated per module.
+17. **Build, observe, and refine iteratively:** Implement confirmed capabilities module by module, inspect real outputs, and resolve deferred details when implementation provides evidence.
+18. **Modular, language-agnostic analysis with specialized analyzers:** Build the modular backend in TypeScript (`Node.js LTS`) while keeping Repository Intelligence language-agnostic (`Tree-sitter` + specialized analyzers such as `Roslyn` for C#).
 
 ---
 
-## 4. Proposed Product Architecture (Not Yet Finalized)
+## 4. Confirmed Module Boundaries & Architectural Principles
 
-### Proposed End-to-End Workflow (`02_PRODUCT_DEFINITION/PROJECT_OVERVIEW.md`)
-1. Start from the PR and identify what changed.
-2. Discover relevant context from available sources.
-3. Separate explicit facts, inferred context, and unknowns.
-4. Evaluate the change using deterministic checks and reasoned analysis.
-5. Record findings with supporting evidence.
-6. Produce an explainable assessment and recommendation.
-7. Communicate review limitations when context or evidence is missing.
+### Repository Intelligence
+- Reusable foundation shared across consumers—not built exclusively for Impact Analysis.
+- Follows a source-code-first approach.
+- Progressively analyzes file structures, symbols, imports, references, dependencies, data interactions, and execution paths.
+- Prefers incremental indexing and reusable repository intelligence.
+- Do not prematurely commit to a particular graph database or unnecessarily deep analysis strategy.
 
-### Pillar 1: Context Engine (`03_ENGINE_DESIGN/CONTEXT_ENGINE.md`)
-- **Starting signals:** PR title, description, source/target branches, changed files and diff, commit messages, branch name (title/description may be absent, vague, or inaccurate, so diff and repo remain essential).
-- **Candidate context sources (inventory only, not a v1 commitment):**
-  - *Foundational:* PR diff, changed file content.
-  - *Very high / high value:* Surrounding code (callers, callees, classes, interfaces, models, services), related implementations/patterns, tests, Git history & prior PRs (when relevant), linked work items/tickets.
-  - *Useful / context-dependent / supplementary:* PR title & description, documentation/specs, DB schema & SQL objects, API contracts & consumers, commit messages & branch name, PR comments/discussion.
-- **Context quality tiers:** `Rich context`, `Limited context`, `Minimal context` — proceed where possible and disclose missing verification coverage.
-- **Open representation considerations:** Source type/id, repo path & line range, relationship to changed symbols, explicit vs. inferred, retrieval reason, freshness/commit association, confidence/reliability, supporting vs. contradicting role.
+### Context Engine (`03_ENGINE_DESIGN/CONTEXT_ENGINE.md`)
+- Preserves the PR diff-first approach and retrieves relevant repository context rather than loading the entire codebase.
+- Maintains a clear distinction between **persistent Repository Intelligence**, **Reusable Context Cache**, and **temporary PR Context Sessions** (plus **Context History**).
+- Supports large PRs, bounded processing, checkpoints, and context handoff/rollover.
+- Validates context freshness using repository revisions and content changes.
+- Delivers a prepared context bundle to the Decision Engine; does not evaluate PR correctness.
 
-### Pillar 2: Decision Engine (`03_ENGINE_DESIGN/DECISION_ENGINE.md`)
-- **Candidate evaluation dimensions (names, overlap, weights open):**
-  - `Technical Correctness` (build/compilation, types, nulls, exceptions, static analysis)
-  - `Logic & Behavior` (conditions, control flow, edge cases, consistency with surrounding code)
-  - `Code Quality` (maintainability, complexity, duplication, separation of responsibilities)
-  - `Test Confidence` (existing/new tests, execution results, coverage gaps)
-  - `Business Requirement Compliance` (alignment with requirements, acceptance criteria, specs, QA scenarios)
-  - `Change Risk` (scope, affected components, dependencies, impact)
-- **Proposed finding classification:**
-  - `Confirmed finding` — strong, direct evidence (e.g., failing test or clear constraint violation).
-  - `Potential concern` — plausible issue without conclusive proof in available context.
-  - `Not verifiable / insufficient context` — expected behavior or evidence is unavailable.
-- **Scoring & recommendation (`Open`):** Weighted category scores, finding/severity deductions, and a hybrid model have been discussed (hybrid noted as promising, **none finalized**). Critical blockers must remain visible independently of any aggregate score.
+### Impact Analysis
+- Consumes **Repository Intelligence** rather than owning a separate repository model.
+- Uses available source-level relationships to identify potentially affected code.
+- Refines impact identification, ranking, and retrieval as implementation provides evidence.
 
-### Explicit Non-Goals at This Stage (`02_PRODUCT_DEFINITION/PROJECT_OVERVIEW.md`)
-- Automatically fixing code or automatically approving/merging PRs.
-- A finalized dashboard or analytics product.
-- A finalized security/permissions architecture.
-- A specific LLM provider, model, framework, language, or scoring formula/threshold system.
+### Decision Engine (`03_ENGINE_DESIGN/DECISION_ENGINE.md`)
+- Consumes the prepared context bundle from the Context Engine.
+- Evaluates code changes and produces evidence-backed findings, a score, and an explainable recommendation.
+- Implement confirmed evaluation capabilities first; keep unresolved scoring details (weights, thresholds, exact formula) open until practical evaluation provides useful evidence.
+
+### Deferred Areas (`04_DISCOVERY/OPEN_QUESTIONS.md`)
+- Security, repository permissions, tenant isolation, compliance, and unresolved scoring/storage/batching details remain **Deferred** until implementation provides evidence or they are explicitly prioritized.
 
 ---
 
-## 5. Open Questions & Deferred Areas (`04_DISCOVERY/OPEN_QUESTIONS.md`)
+## 5. Confirmed Technology Baseline & Modular Architecture
 
-Do **not** treat any of the following as decided:
-- **Product definition:** Exact reviewer decision, score meaning (merge safety vs. code quality vs. combined), initial supported workflows.
-- **Context Engine:** MVP source set, symbol/dependency traversal depth, similarity search, Git history triggers, noise/size bounds, conflicting/stale context handling, initial integrations.
-- **Decision Engine:** Final categories, score meaning, deterministic vs. AI boundary, classification/prioritization/deduplication rules, confidence/missing-context impact, blocker overrides, recommendation states/thresholds, AI finding validation.
-- **Tech & architecture:** Language, framework, model/provider strategy, static-analysis tools, context indexing/retrieval representation, deployment/operating model.
-- **Security & compliance (`Deferred`):** Repository access/authorization, data retention/deletion, tenant isolation, secret handling, auditability/compliance, sending code to external model providers.
+### Technology Baseline (`Confirmed` on `2026-12-10`)
+These are confirmed technology choices, not proof that every component has been implemented yet:
+
+| Area | Technology |
+|---|---|
+| Backend language | TypeScript |
+| Runtime | Node.js (LTS) |
+| Frontend | Angular |
+| Primary database | PostgreSQL |
+| Syntax parsing | Tree-sitter |
+| C# semantic analysis | Roslyn |
+| Git operations | Git CLI |
+| Repository text search | ripgrep and indexed search |
+| AI integration | Provider-independent adapter |
+| Deployment packaging | Docker |
+
+### Modular Architecture & Language-Agnostic Boundary
+- **Primary backend:** TypeScript on Node.js (LTS) for application backend, orchestration, background workers, and engine implementation.
+- **Modular backend first:** Begin with a modular backend rather than splitting into microservices; keep API and background worker responsibilities logically separated, with PR review initiated via an on-demand processing workflow.
+- **Storage approach:** Keep persistent repository knowledge separate from temporary PR context and context cache; prefer relational storage (PostgreSQL) and graph-like relationship traversal initially without introducing a graph database unless demonstrated need arises.
+- **Language-agnostic analysis:** The TypeScript backend is **not** a limitation on supported repository languages. Repository Intelligence remains language-agnostic at the architecture level—using **Tree-sitter** for common syntax-level analysis across languages and specialized analyzers such as **Roslyn** for deeper C# semantic analysis.
+
+### Explicitly Deferred Technology Decisions (`Deferred`, not rejected)
+Do **not** introduce these into the confirmed stack without a documented reason and explicit decision:
+- **Rust:** may be introduced later for measured performance-sensitive components.
+- **Go / Python:** no initial requirement.
+- **Redis / Dedicated message broker / Graph database:** deferred until workload, concurrency, or relationship traversal requirements justify them.
+- **Microservices:** deferred until module boundaries or scaling requirements justify them.
+- **Specific Node.js framework:** `NestJS` versus `Fastify` remains open.
+- **Job-processing implementation:** initially evaluate a durable PostgreSQL-backed job mechanism; a dedicated queue can be considered later.
 
 ---
 
-## 6. Mandatory Rules for AI Agents & Contributors (`01_PROJECT_GOVERNANCE/AGENT_GUIDE.md`)
+## 6. Development Workflow & Mandatory Rules for AI Agents
 
-1. **Preserve discovery-stage status:** Do not treat proposals as approved architecture. Do **not** choose a language, framework, database, LLM provider, vector DB, hosting model, repository integration, or scoring formula unless the project owner explicitly asks.
-2. **Do not silently expand scope:** Stay focused on context discovery/assembly, evidence-based evaluation, and explainable findings/scoring/recommendations. Do not imply deferred security/permissions work is solved.
-3. **Make uncertainty explicit:** Label statements as `Existing discussion / agreed principle`, `Proposal`, `Assumption`, `Open question`, or `Decision required`. Never turn assumptions into facts.
-4. **Traceability on proposed findings/behaviors:** Specify (a) what is observed, (b) supporting source, (c) reasonable conclusion, (d) what remains unknown, and (e) confirmed vs. potential concern.
-5. **Ask before foundational choices:** When materially different product or technical directions exist, present options and trade-offs rather than picking one silently.
-6. **Do not start large-scale implementation:** Clarify required behavior and obtain explicit project-owner direction first.
-7. **Progress tracking (`01_PROJECT_GOVERNANCE/PROGRESS.md`):** Update `01_PROJECT_GOVERNANCE/PROGRESS.md` only when a meaningful discussion, decision, research task, or milestone completes using dated entries (`Discussed`, `Decided`, `Proposed`, `Open`, `Next`). Do not mark work complete merely because a proposal was written.
-
-### Suggested Next Discussion Sequence (`01_PROJECT_GOVERNANCE/PROGRESS.md`, non-binding)
-1. Define what the PR score is intended to communicate.
-2. Finalize evaluation dimensions and missing-context representation.
-3. Define finding types, severity, confidence, and evidence requirements.
-4. Define the first Context Engine discovery workflow from a PR diff.
-5. Identify the smallest useful prototype scope.
-6. Compare technology and implementation approaches only after steps 1–5.
+1. **Read before acting:** Read relevant architecture and governance documents before modifying or creating a module.
+2. **Follow the confirmed stack:** Implement backend modules in TypeScript on Node.js (LTS) using the confirmed technology baseline; do not introduce deferred technologies (`Rust`, `Go`, `Python`, `Redis`, dedicated message broker, graph database, microservices) without a documented reason and decision.
+3. **Respect module boundaries and contracts:** Keep Repository Intelligence, Context Engine, Impact Analysis, and Decision Engine responsibilities distinct; do not duplicate repository models or leak storage/cache concerns into the Decision Engine.
+4. **Do not introduce unrelated architectural changes:** Stay within the scope of the module being implemented or refined.
+5. **Do not implement deferred decisions without a concrete reason:** Leave `Deferred` items postponed unless implementation exposes a concrete need and the project owner agrees.
+6. **Make uncertainty explicit:** Never convert assumptions, suggestions, or proposed solutions into `Confirmed` decisions.
+7. **Record newly discovered questions:** Add genuine questions uncovered during implementation under `Newly Identified` in `04_DISCOVERY/OPEN_QUESTIONS.md`.
+8. **Keep documentation aligned:** Update relevant documentation when implementation changes an established decision or module contract.
+9. **Test and inspect actual outputs:** Run appropriate tests for each module and inspect actual runtime outputs.
+10. **Evidence-based reporting:** Never claim a module works, is implemented, or is verified without supporting code and test evidence.
+11. **Update `01_PROJECT_GOVERNANCE/PROGRESS.md` accurately:** Distinguish architecture agreed upon, modules ready for implementation, in progress, implemented (unverified), and tested & verified.
