@@ -10,12 +10,12 @@ This documentation captures the confirmed product direction, module boundaries, 
 
 ## Start here
 
-1. Read `02_PRODUCT_DEFINITION/PROJECT_OVERVIEW.md` for the product vision and problem.
-2. Read `02_PRODUCT_DEFINITION/PRODUCT_PRINCIPLES.md` for the principles that should guide decisions.
-3. Read `03_ENGINE_DESIGN/CONTEXT_ENGINE.md` and `03_ENGINE_DESIGN/DECISION_ENGINE.md` for the two initial product pillars.
-4. Read `04_DISCOVERY/OPEN_QUESTIONS.md` before proposing architecture or implementation.
-5. Check `01_PROJECT_GOVERNANCE/PROGRESS.md` before doing project work and update it when a meaningful decision or milestone is completed.
-6. Follow `01_PROJECT_GOVERNANCE/AGENT_GUIDE.md` (and `AGENTS.md`) when acting as an AI coding or research agent.
+1. Read `docs/02_PRODUCT_DEFINITION/PROJECT_OVERVIEW.md` for the product vision and problem.
+2. Read `docs/02_PRODUCT_DEFINITION/PRODUCT_PRINCIPLES.md` for the principles that should guide decisions.
+3. Read `docs/03_ENGINE_DESIGN/CONTEXT_ENGINE.md` and `docs/03_ENGINE_DESIGN/DECISION_ENGINE.md` for the two initial product pillars.
+4. Read `docs/04_DISCOVERY/OPEN_QUESTIONS.md` before proposing architecture or implementation.
+5. Check `docs/01_PROJECT_GOVERNANCE/PROGRESS.md` before doing project work and update it when a meaningful decision or milestone is completed.
+6. Follow `docs/01_PROJECT_GOVERNANCE/AGENT_GUIDE.md` (and `AGENTS.md`) when acting as an AI coding or research agent.
 
 ## Current scope
 
@@ -26,19 +26,19 @@ The project is structured around four core conceptual components:
 - **Impact Analysis:** consumes Repository Intelligence to identify potentially affected code using source-level relationships.
 - **Decision Engine:** evaluates the PR using the prepared context bundle and available evidence to produce evidence-backed findings, a score, and an explainable recommendation.
 
-Security, permissions, compliance architecture, and unresolved scoring/framework/job-processing details remain intentionally deferred until implementation provides sufficient evidence.
+Security, permissions, compliance architecture, and unresolved scoring/job-processing details remain intentionally deferred until implementation provides sufficient evidence.
 
 ## Confirmed technology baseline
 
 The following technology baseline is confirmed for implementation (not yet implemented in code):
 
-- **Backend & runtime:** TypeScript on Node.js (LTS), beginning with a modular backend (logically separating API and background worker responsibilities)
+- **Backend & runtime:** TypeScript with **NestJS** on Node.js (LTS), beginning with a modular backend (logically separating API and background worker responsibilities)
 - **Frontend:** Angular
 - **Database:** PostgreSQL (relational storage and graph-like relationship traversal initially)
 - **Code & repository analysis:** Tree-sitter (common syntax-level parsing), Roslyn (specialized C# semantic analysis), Git CLI, and ripgrep / indexed search
 - **AI & packaging:** Provider-independent AI adapter, Docker
 
-Framework selection (`NestJS` vs. `Fastify`), durable job-processing mechanism details, `Redis`, dedicated message brokers, graph databases, microservices, and `Rust`/`Go`/`Python` remain `Open` or `Deferred`.
+Durable job-processing mechanism details, specific AI provider/model selection, `Redis`, dedicated message brokers, graph databases, microservices, and `Rust`/`Go`/`Python` remain `Open` or `Deferred`.
 
 ## Status & decision vocabulary
 

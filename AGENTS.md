@@ -5,9 +5,9 @@ This file consolidates working context, architectural boundaries, and developmen
 ## 1. Project Identity & Current Status
 
 - **Project:** PR Review Engine
-- **Stage:** Iterative module-by-module implementation (`Build → Observe → Evaluate → Refine → Integrate`), shifted from initial product discovery on `2026-12-10` per `01_PROJECT_GOVERNANCE/PROGRESS.md`.
+- **Stage:** Iterative module-by-module implementation (`Build → Observe → Evaluate → Refine → Integrate`), shifted from initial product discovery on `2026-12-10` per `docs/01_PROJECT_GOVERNANCE/PROGRESS.md`.
 - **Repository contents:** Documentation baseline only so far; module-by-module implementation is beginning (do not mark any module implemented or verified without code and test evidence).
-- **Vision (`02_PRODUCT_DEFINITION/PROJECT_OVERVIEW.md`):** Help human reviewers make faster, more consistent, evidence-based PR decisions. This is **not** a thin LLM diff-comment wrapper and **not** a replacement for human accountability.
+- **Vision (`docs/02_PRODUCT_DEFINITION/PROJECT_OVERVIEW.md`):** Help human reviewers make faster, more consistent, evidence-based PR decisions. This is **not** a thin LLM diff-comment wrapper and **not** a replacement for human accountability.
 - **Confirmed Development Direction:**
   1. Implement architectural decisions that are already confirmed.
   2. Develop the system module by module.
@@ -18,7 +18,7 @@ This file consolidates working context, architectural boundaries, and developmen
   7. Integrate modules and verify that their responsibilities and interfaces fit together.
   - Additional architectural decisions are made when implementation exposes a genuine need for them.
 
-### Status & Decision Vocabulary (`README.md`, `04_DISCOVERY/OPEN_QUESTIONS.md`)
+### Status & Decision Vocabulary (`README.md`, `docs/04_DISCOVERY/OPEN_QUESTIONS.md`)
 Use these labels strictly and never upgrade a status to `Confirmed`, `Implemented`, or `Verified` without evidence:
 - `Confirmed` — Explicitly agreed architectural or product decision.
 - `Under Implementation` — Confirmed decision currently being developed or tested.
@@ -36,17 +36,17 @@ Use these labels strictly and never upgrade a status to `Confirmed`, `Implemente
 Read relevant documents before modifying a module:
 
 1. `README.md` — Entry point, scope boundaries, reading order, and status vocabulary.
-2. `02_PRODUCT_DEFINITION/PROJECT_OVERVIEW.md` — Vision, problem statement, core components, and non-goals.
-3. `02_PRODUCT_DEFINITION/PRODUCT_PRINCIPLES.md` — Agreed guiding principles (1–18).
-4. `03_ENGINE_DESIGN/CONTEXT_ENGINE.md` — Context Engine responsibilities, 3-layer Context Management, large-PR batching/rollover, failure handling, and retention.
-5. `03_ENGINE_DESIGN/DECISION_ENGINE.md` — Decision Engine evaluation dimensions, evidence types, finding classification, and open scoring questions.
-6. `04_DISCOVERY/OPEN_QUESTIONS.md` — Confirmed, Under Implementation, Deferred, and Newly Identified questions.
-7. `01_PROJECT_GOVERNANCE/PROGRESS.md` — Implementation-oriented progress tracker and update log.
-8. `01_PROJECT_GOVERNANCE/AGENT_GUIDE.md` — Contributor and AI agent rules.
+2. `docs/02_PRODUCT_DEFINITION/PROJECT_OVERVIEW.md` — Vision, problem statement, core components, and non-goals.
+3. `docs/02_PRODUCT_DEFINITION/PRODUCT_PRINCIPLES.md` — Agreed guiding principles (1–18).
+4. `docs/03_ENGINE_DESIGN/CONTEXT_ENGINE.md` — Context Engine responsibilities, 3-layer Context Management, large-PR batching/rollover, failure handling, and retention.
+5. `docs/03_ENGINE_DESIGN/DECISION_ENGINE.md` — Decision Engine evaluation dimensions, evidence types, finding classification, and open scoring questions.
+6. `docs/04_DISCOVERY/OPEN_QUESTIONS.md` — Confirmed, Under Implementation, Deferred, and Newly Identified questions.
+7. `docs/01_PROJECT_GOVERNANCE/PROGRESS.md` — Implementation-oriented progress tracker and update log.
+8. `docs/01_PROJECT_GOVERNANCE/AGENT_GUIDE.md` — Contributor and AI agent rules.
 
 ---
 
-## 3. Agreed / Established Product Principles (`02_PRODUCT_DEFINITION/PRODUCT_PRINCIPLES.md`)
+## 3. Agreed / Established Product Principles (`docs/02_PRODUCT_DEFINITION/PRODUCT_PRINCIPLES.md`)
 
 1. **Review with existing context:** Work effectively whether context is rich or minimal beyond the diff.
 2. **Context is discovered, not only supplied:** Start from the PR and discover relevant context rather than forcing manual attachments.
@@ -78,7 +78,7 @@ Read relevant documents before modifying a module:
 - Prefers incremental indexing and reusable repository intelligence.
 - Do not prematurely commit to a particular graph database or unnecessarily deep analysis strategy.
 
-### Context Engine (`03_ENGINE_DESIGN/CONTEXT_ENGINE.md`)
+### Context Engine (`docs/03_ENGINE_DESIGN/CONTEXT_ENGINE.md`)
 - Preserves the PR diff-first approach and retrieves relevant repository context rather than loading the entire codebase.
 - Maintains a clear distinction between **persistent Repository Intelligence**, **Reusable Context Cache**, and **temporary PR Context Sessions** (plus **Context History**).
 - Supports large PRs, bounded processing, checkpoints, and context handoff/rollover.
@@ -90,12 +90,12 @@ Read relevant documents before modifying a module:
 - Uses available source-level relationships to identify potentially affected code.
 - Refines impact identification, ranking, and retrieval as implementation provides evidence.
 
-### Decision Engine (`03_ENGINE_DESIGN/DECISION_ENGINE.md`)
+### Decision Engine (`docs/03_ENGINE_DESIGN/DECISION_ENGINE.md`)
 - Consumes the prepared context bundle from the Context Engine.
 - Evaluates code changes and produces evidence-backed findings, a score, and an explainable recommendation.
 - Implement confirmed evaluation capabilities first; keep unresolved scoring details (weights, thresholds, exact formula) open until practical evaluation provides useful evidence.
 
-### Deferred Areas (`04_DISCOVERY/OPEN_QUESTIONS.md`)
+### Deferred Areas (`docs/04_DISCOVERY/OPEN_QUESTIONS.md`)
 - Security, repository permissions, tenant isolation, compliance, and unresolved scoring/storage/batching details remain **Deferred** until implementation provides evidence or they are explicitly prioritized.
 
 ---
@@ -109,6 +109,7 @@ These are confirmed technology choices, not proof that every component has been 
 |---|---|
 | Backend language | TypeScript |
 | Runtime | Node.js (LTS) |
+| Backend framework | NestJS |
 | Frontend | Angular |
 | Primary database | PostgreSQL |
 | Syntax parsing | Tree-sitter |
@@ -119,7 +120,7 @@ These are confirmed technology choices, not proof that every component has been 
 | Deployment packaging | Docker |
 
 ### Modular Architecture & Language-Agnostic Boundary
-- **Primary backend:** TypeScript on Node.js (LTS) for application backend, orchestration, background workers, and engine implementation.
+- **Primary backend:** TypeScript with **NestJS** on Node.js (LTS) for application backend, orchestration, background workers, and engine implementation.
 - **Modular backend first:** Begin with a modular backend rather than splitting into microservices; keep API and background worker responsibilities logically separated, with PR review initiated via an on-demand processing workflow.
 - **Storage approach:** Keep persistent repository knowledge separate from temporary PR context and context cache; prefer relational storage (PostgreSQL) and graph-like relationship traversal initially without introducing a graph database unless demonstrated need arises.
 - **Language-agnostic analysis:** The TypeScript backend is **not** a limitation on supported repository languages. Repository Intelligence remains language-agnostic at the architecture level—using **Tree-sitter** for common syntax-level analysis across languages and specialized analyzers such as **Roslyn** for deeper C# semantic analysis.
@@ -130,7 +131,6 @@ Do **not** introduce these into the confirmed stack without a documented reason 
 - **Go / Python:** no initial requirement.
 - **Redis / Dedicated message broker / Graph database:** deferred until workload, concurrency, or relationship traversal requirements justify them.
 - **Microservices:** deferred until module boundaries or scaling requirements justify them.
-- **Specific Node.js framework:** `NestJS` versus `Fastify` remains open.
 - **Job-processing implementation:** initially evaluate a durable PostgreSQL-backed job mechanism; a dedicated queue can be considered later.
 
 ---
@@ -143,8 +143,8 @@ Do **not** introduce these into the confirmed stack without a documented reason 
 4. **Do not introduce unrelated architectural changes:** Stay within the scope of the module being implemented or refined.
 5. **Do not implement deferred decisions without a concrete reason:** Leave `Deferred` items postponed unless implementation exposes a concrete need and the project owner agrees.
 6. **Make uncertainty explicit:** Never convert assumptions, suggestions, or proposed solutions into `Confirmed` decisions.
-7. **Record newly discovered questions:** Add genuine questions uncovered during implementation under `Newly Identified` in `04_DISCOVERY/OPEN_QUESTIONS.md`.
+7. **Record newly discovered questions:** Add genuine questions uncovered during implementation under `Newly Identified` in `docs/04_DISCOVERY/OPEN_QUESTIONS.md`.
 8. **Keep documentation aligned:** Update relevant documentation when implementation changes an established decision or module contract.
 9. **Test and inspect actual outputs:** Run appropriate tests for each module and inspect actual runtime outputs.
 10. **Evidence-based reporting:** Never claim a module works, is implemented, or is verified without supporting code and test evidence.
-11. **Update `01_PROJECT_GOVERNANCE/PROGRESS.md` accurately:** Distinguish architecture agreed upon, modules ready for implementation, in progress, implemented (unverified), and tested & verified.
+11. **Update `docs/01_PROJECT_GOVERNANCE/PROGRESS.md` accurately:** Distinguish architecture agreed upon, modules ready for implementation, in progress, implemented (unverified), and tested & verified.
