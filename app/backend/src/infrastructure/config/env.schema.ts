@@ -18,6 +18,10 @@ export const envSchema = z.object({
   CONTEXT_DEFAULT_TOKEN_BUDGET: z.coerce.number().int().positive().default(24000),
   CONTEXT_MAX_BATCH_FILES: z.coerce.number().int().positive().default(20),
   CONTEXT_MAX_RETRIES: z.coerce.number().int().nonnegative().default(3),
+  AI_PROVIDER: z.enum(['none', 'openai_compatible']).default('none'),
+  AI_BASE_URL: z.string().url().optional(),
+  AI_API_KEY: z.string().min(1).optional(),
+  AI_MODEL: z.string().min(1).optional(),
 });
 
 export type AppEnv = z.infer<typeof envSchema>;

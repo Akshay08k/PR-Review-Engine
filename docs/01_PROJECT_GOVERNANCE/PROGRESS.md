@@ -6,9 +6,9 @@
 
 **Stage:** Iterative module-by-module implementation  
 **Development workflow:** `Plan → Implement → Test → Observe → Evaluate → Refine → Verify → Integrate` (see `docs/DEVELOPMENT_ROADMAP.md`)  
-**Current development phase:** `Phase 7 — Decision Engine` (`Ready`; `Phase 0`–`Phase 6` are `Verified`)  
-**Current active task:** `None started yet` (next: `Phase 7 — Provider-independent AI adapter, deterministic + reasoned evaluation, evidence validation, findings, scoring, and critical finding override`)  
-**Implementation status:** Phase 0–6 verified end-to-end; ready to begin Phase 7 (`Decision Engine`)  
+**Current development phase:** `Phase 8 — End-to-End Review Workflow` (`Ready`; `Phase 0`–`Phase 7` are `Verified`)  
+**Current active task:** `None started yet` (next: `Phase 8 — Orchestrate all four engines via durable PostgreSQL-backed jobs, partial failure handling, retries, and persisted review outputs`)  
+**Implementation status:** Phase 0–7 verified end-to-end (all 4 core engines built and verified independently); ready to begin Phase 8 (`End-to-End Review Workflow`)  
 **Last updated:** 2026-12-18
 
 ---
@@ -40,7 +40,7 @@
 | Repository Intelligence | Verified (Phases 1–3) | Phase 1 (registration, Git CLI, scanner), Phase 2 (Tree-sitter, Roslyn C#), and Phase 3 (PostgreSQL knowledge index, ripgrep search, graph-like traversal, incremental indexing, freshness) all verified |
 | Context Engine | Verified (Phase 5) | Hybrid Ephemeral-First 3-layer Context Management (`pr_context_sessions`, `reusable_context_cache`, `context_history`), diff-first retrieval, 400+ file batching/rollover, checkpoints, retries, and independent 7-day cleanup verified |
 | Impact Analysis | Verified (Phase 6) | Consumes shared Repository Intelligence (`findCallers`, `findReverseDependents`, `listFilesAtRevision`) to identify, rank, and explain affected files, tests, and components with line-level evidence |
-| Decision Engine | Ready for implementation | Confirmed evidence-backed evaluation direction; scoring formula/thresholds deferred; no code implemented yet |
+| Decision Engine | Verified (Phase 7) | Provider-independent `AiModule`, deterministic checks & diff rules, `Missing context != defect` handling, hybrid scoring with critical blocker override, and AI finding validation verified |
 
 ### Implementation pipeline buckets
 
@@ -93,6 +93,16 @@
 ---
 
 ## Update log
+
+### 2026-12-18 — Phase 7 Decision Engine Verified
+
+- **Discussed / Worked on:** Implemented Phase 7 (`AiModule` with `OpenAiCompatibleAdapter` + `AiService`, `decision-engine.types`, `deterministic-evaluator`, hybrid `scoring-model` with critical blocker override, `DecisionEngineService`, `DecisionEngineController`).
+- **Implemented / Verified:**
+  - `tsc --noEmit`, `eslint` (0 errors, 0 warnings), `nest build`, and `jest` (16 suites, 32/32 tests passing).
+  - Verified missing-context non-penalty, critical finding override (`blockerOverrideApplied` + `request_changes` despite high aggregate score), diff pattern line citations, and AI finding file-grounding validation in [decision-engine.spec.ts](app/backend/test/decision-engine.spec.ts).
+  - Verified live Context + Impact + Decision evaluation in [decision-engine.integration.spec.ts](app/backend/test/decision-engine.integration.spec.ts).
+  - Marked `Phase 7 — Decision Engine` as `Verified` and `Phase 8 — End-to-End Review Workflow` as `Ready`.
+- **Next:** Begin `Phase 8 — End-to-End Review Workflow`.
 
 ### 2026-12-18 — Phase 6 Impact Analysis Verified
 

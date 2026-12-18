@@ -1,0 +1,271 @@
+import { AiService } from '../src/infrastructure/ai/ai.service';
+import { ContextEngineService } from '../src/modules/context-engine/context-engine.service';
+import { PreparedContextBundle } from '../src/modules/context-engine/context-engine.types';
+import { DecisionEngineService } from '../src/modules/decision-engine/decision-engine.service';
+import { ImpactAnalysisService } from '../src/modules/impact-analysis/impact-analysis.service';
+
+function makeBundle(overrides?: Partial<PreparedContextBundle>): PreparedContextBundle {
+  return {
+    sessionId: 'sess-1',
+    prRevisionId: 'rev-1',
+    repositoryId: 'repo-1',
+    headCommitSha: 'abcdef1234567',
+    contextQuality: 'limited',
+    limitations: [
+      'No linked work item, acceptance criteria, or external business specification was supplied.',
+    ],
+    items: [
+      {
+        id: 'diff-1',
+        sourceType: 'pr_diff',
+        sourceId: 'f1',
+        filePath: 'src/service.ts',
+        explicitOrInferred: 'explicit',
+        retrievalReason: 'PR modified diff hunk',
+        commitSha: 'abcdef1234567',
+        reliability: 'high',
+        priorityScore: 100,
+        estimatedTokens: 40,
+        content: [
+          '@@ -1,2 +1,3 @@',
+          ' export function greet(): string {',
+          '+  return "hello";',
+          ' }',
+        ].join('\n'),
+      },
+      {
+        id: 'test-1',
+        sourceType: 'related_test',
+        sourceId: 't1',
+        filePath: 'test/service.spec.ts',
+        explicitOrInferred: 'inferred',
+        retrievalReason: 'Matching test',
+        commitSha: 'abcdef1234567',
+        reliability: 'medium',
+        priorityScore: 80,
+        estimatedTokens: 20,
+        content: 'expect(greet()).toBe("hello");',
+      },
+    ],
+    checkpoints: [],
+    stats: {
+      totalTokens: 60,
+      tokenBudget: 24000,
+      droppedItemsCount: 0,
+      batchCount: 1,
+      cacheHits: 0,
+      cacheMisses: 1,
+    },
+    ...overrides,
+  };
+}
+
+describe('Phase 7 — Decision Engine Evaluation, Evidence & Blocker Override', () => {
+  const disabledAi = {
+    isAvailable: () => false,
+    reasonStructured: jest.fn(),
+  } as unknown as AiService;
+
+  const dummyContext = {} as ContextEngineService;
+  const dummyImpact = {} as ImpactAnalysisService;
+
+  it('does not penalize missing business requirements (Missing context != defect)', async () => {
+    const engine = new DecisionEngineService(
+      disabledAi,
+      dummyContext,
+      dummyImpact,
+    );
+
+    const report = await engine.evaluate({
+      contextBundle: makeBundle(),
+      deterministicChecks: [
+        {
+          name: 'unit-tests',
+          category: 'test',
+          passed: true,
+          summary: 'All unit tests passed',
+        },
+      ],
+    });
+
+    const businessDim = report.dimensionAssessments.find(
+      (d) => d.dimension === 'business_compliance',
+    );
+    expect(businessDim?.status).toBe('not_evaluated');
+    expect(businessDim?.score).toBeNull();
+    expect(report.score).toBe(100);
+    expect(report.blockerOverrideApplied).toBe(false);
+    expect(report.recommendation).toBe('approve');
+    expect(report.findings).toEqual([
+      expect.objectContaining({
+        dimension: 'business_compliance',
+        classification: 'not_verifiable',
+        severity: 'info',
+      }),
+    ]);
+  });
+
+  it('enforces critical finding override even when aggregate score is high', async () => {
+    const engine = new DecisionEngineService(
+      disabledAi,
+      dummyContext,
+      dummyImpact,
+    );
+
+    const bundle = makeBundle({
+      items: [
+        {
+          id: 'diff-secret',
+          sourceType: 'pr_diff',
+          sourceId: 'f1',
+          filePath: 'src/config.ts',
+          explicitOrInferred: 'explicit',
+          retrievalReason: 'PR added diff hunk',
+          commitSha: 'abcdef1234567',
+          reliability: 'high',
+          priorityScore: 100,
+          estimatedTokens: 30,
+          content: [
+            '@@ -1,1 +1,2 @@',
+            '+const apiKey = "sk-1234567890abcdef123456";',
+          ].join('\n'),
+        },
+        {
+          id: 'test-1',
+          sourceType: 'related_test',
+          sourceId: 't1',
+          filePath: 'test/config.spec.ts',
+          explicitOrInferred: 'inferred',
+          retrievalReason: 'Matching test',
+          commitSha: 'abcdef1234567',
+          reliability: 'medium',
+          priorityScore: 80,
+          estimatedTokens: 20,
+          content: 'expect(true).toBe(true);',
+        },
+      ],
+    });
+
+    const report = await engine.evaluate({ contextBundle: bundle });
+
+    expect(report.score).toBeGreaterThanOrEqual(80);
+    expect(report.blockerOverrideApplied).toBe(true);
+    expect(report.recommendation).toBe('request_changes');
+    expect(report.blockers).toEqual([
+      expect.objectContaining({
+        classification: 'confirmed_finding',
+        severity: 'critical',
+        origin: 'deterministic',
+      }),
+    ]);
+  });
+
+  it('detects empty catch, console.log, and TODO markers with file/line citations', async () => {
+    const engine = new DecisionEngineService(
+      disabledAi,
+      dummyContext,
+      dummyImpact,
+    );
+
+    const bundle = makeBundle({
+      items: [
+        {
+          id: 'diff-patterns',
+          sourceType: 'pr_diff',
+          sourceId: 'f1',
+          filePath: 'src/handler.ts',
+          explicitOrInferred: 'explicit',
+          retrievalReason: 'PR diff',
+          commitSha: 'abcdef1234567',
+          reliability: 'high',
+          priorityScore: 100,
+          estimatedTokens: 50,
+          content: [
+            '@@ -10,1 +10,4 @@',
+            '+try { run(); } catch (e) {}',
+            '+console.log("debug");',
+            '+// TODO: handle timeout',
+          ].join('\n'),
+        },
+      ],
+    });
+
+    const report = await engine.evaluate({ contextBundle: bundle });
+    expect(report.findings).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          dimension: 'logic_behavior',
+          classification: 'potential_concern',
+          evidence: [
+            expect.objectContaining({ filePath: 'src/handler.ts', startLine: 10 }),
+          ],
+        }),
+        expect.objectContaining({
+          dimension: 'code_quality',
+          title: expect.stringContaining('console.log'),
+          evidence: [
+            expect.objectContaining({ filePath: 'src/handler.ts', startLine: 11 }),
+          ],
+        }),
+        expect.objectContaining({
+          dimension: 'code_quality',
+          title: expect.stringContaining('TODO/FIXME'),
+          evidence: [
+            expect.objectContaining({ filePath: 'src/handler.ts', startLine: 12 }),
+          ],
+        }),
+      ]),
+    );
+  });
+
+  it('validates AI-reasoned findings against files in the prepared context bundle', async () => {
+    const mockAi = {
+      isAvailable: () => true,
+      reasonStructured: jest.fn().mockResolvedValue({
+        provider: 'openai_compatible',
+        model: 'test-model',
+        data: {
+          findings: [
+            {
+              dimension: 'logic_behavior',
+              severity: 'medium',
+              confidence: 'medium',
+              title: 'Missing null guard',
+              description: 'Input could be null.',
+              whyItMatters: 'May throw TypeError at runtime.',
+              filePath: 'src/service.ts',
+              startLine: 2,
+              explanation: 'Observed in src/service.ts diff',
+            },
+            {
+              dimension: 'logic_behavior',
+              severity: 'high',
+              confidence: 'low',
+              title: 'Hallucinated file issue',
+              description: 'Not in bundle.',
+              whyItMatters: 'Should be filtered out.',
+              filePath: 'src/nonexistent.ts',
+              explanation: 'Hallucinated',
+            },
+          ],
+        },
+      }),
+    } as unknown as AiService;
+
+    const engine = new DecisionEngineService(mockAi, dummyContext, dummyImpact);
+    const report = await engine.evaluate({ contextBundle: makeBundle() });
+
+    expect(report.aiUsed).toBe(true);
+    expect(
+      report.findings.some((f) => f.title === 'Missing null guard'),
+    ).toBe(true);
+    expect(
+      report.findings.some((f) => f.title === 'Hallucinated file issue'),
+    ).toBe(false);
+    const aiFinding = report.findings.find(
+      (f) => f.title === 'Missing null guard',
+    );
+    expect(aiFinding?.origin).toBe('ai_reasoned');
+    expect(aiFinding?.classification).toBe('potential_concern');
+  });
+});

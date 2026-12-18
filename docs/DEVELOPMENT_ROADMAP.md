@@ -4,8 +4,8 @@
 
 ## Current Tracking Summary
 
-- **Overall Current Phase:** `Phase 7 — Decision Engine` (`Ready`; `Phase 0`–`Phase 6` are `Verified`)
-- **Current Active Task:** `None started yet` (next: `Phase 7 — Provider-independent AI adapter, deterministic + reasoned evaluation, evidence validation, findings, scoring, recommendation, and critical finding override`)
+- **Overall Current Phase:** `Phase 8 — End-to-End Review Workflow` (`Ready`; `Phase 0`–`Phase 7` are `Verified`)
+- **Current Active Task:** `None started yet` (next: `Phase 8 — Connect all four engines, durable PostgreSQL-backed review job orchestration, retries, partial failure handling, and review result persistence`)
 - **Last Updated:** `2026-12-18`
 
 ---
@@ -71,8 +71,8 @@ This roadmap builds on the confirmed decisions in `AGENTS.md`, `docs/02_PRODUCT_
 | Phase 4 | Git and PR Integration | Phase 0, Phase 1 | Verified |
 | Phase 5 | Context Engine | Phase 0, Phase 1, Phase 2, Phase 3, Phase 4 | Verified |
 | Phase 6 | Impact Analysis | Phase 1, Phase 2, Phase 3, Phase 4 | Verified |
-| Phase 7 | Decision Engine | Phase 0, Phase 5 | Ready |
-| Phase 8 | End-to-End Review Workflow | Phase 1–7 | Not Started |
+| Phase 7 | Decision Engine | Phase 0, Phase 5 | Verified |
+| Phase 8 | End-to-End Review Workflow | Phase 1–7 | Ready |
 | Phase 9 | Developer Experience | Phase 0, Phase 4, Phase 8 | Not Started |
 | Phase 10 | Feedback and Learning | Phase 7, Phase 8, Phase 9 | Not Started |
 | Phase 11 | Security and Reliability | Phase 0–9 | Not Started |
@@ -399,7 +399,7 @@ PR change understanding, structured change summaries, code evaluation (correctne
 - Final evaluation categories, score meaning, deterministic vs. AI boundary, severity/confidence rules, deduplication, blocker thresholds, and AI finding validation (`docs/04_DISCOVERY/OPEN_QUESTIONS.md`).
 
 ### 9. Status
-`Ready`
+`Verified` (`AiModule` provider-independent adapter, `deterministic-evaluator`, hybrid `scoring-model` with critical blocker override, `DecisionEngineService`, `DecisionEngineController`, `tsc --noEmit`, `eslint`, `nest build`, and `jest` 32/32 including missing-context non-penalty, blocker override, static diff patterns, AI finding validation, and live end-to-end PR evaluation tests all verified)
 
 ---
 
@@ -438,7 +438,7 @@ Connecting all four engines, complete PR review orchestration, durable job execu
 - Durable `PostgreSQL`-backed job-processing implementation details and PR status/comment publishing rules.
 
 ### 9. Status
-`Not Started`
+`Ready`
 
 ---
 
