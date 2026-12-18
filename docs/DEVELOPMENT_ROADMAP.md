@@ -4,9 +4,9 @@
 
 ## Current Tracking Summary
 
-- **Overall Current Phase:** `Phase 3 — Repository Knowledge and Search` (`Ready`; `Phase 0`, `Phase 1`, and `Phase 2` are `Verified`)
-- **Current Active Task:** `None started yet` (next: `Phase 3 — Persistent repository knowledge model, file/symbol indexing, relationship representation, ripgrep search, graph-like traversal, incremental indexing, and revision-aware freshness`)
-- **Last Updated:** `2026-12-15`
+- **Overall Current Phase:** `Phase 4 — Git and PR Integration` (`Ready`; `Phase 0`–`Phase 3` are `Verified`)
+- **Current Active Task:** `None started yet` (next: `Phase 4 — Git provider integration architecture, initial GitHub integration, webhook handling, PR metadata ingestion, diff extraction, and changed-symbol identification`)
+- **Last Updated:** `2026-12-18`
 
 ---
 
@@ -67,8 +67,8 @@ This roadmap builds on the confirmed decisions in `AGENTS.md`, `docs/02_PRODUCT_
 | Phase 0 | Development Foundation | None | Verified |
 | Phase 1 | Repository Intelligence Foundation | Phase 0 | Verified |
 | Phase 2 | Code Understanding | Phase 0, Phase 1 | Verified |
-| Phase 3 | Repository Knowledge and Search | Phase 0, Phase 1, Phase 2 | Ready |
-| Phase 4 | Git and PR Integration | Phase 0, Phase 1 | Not Started |
+| Phase 3 | Repository Knowledge and Search | Phase 0, Phase 1, Phase 2 | Verified |
+| Phase 4 | Git and PR Integration | Phase 0, Phase 1 | Ready |
 | Phase 5 | Context Engine | Phase 0, Phase 1, Phase 2, Phase 3, Phase 4 | Not Started |
 | Phase 6 | Impact Analysis | Phase 1, Phase 2, Phase 3, Phase 4 | Not Started |
 | Phase 7 | Decision Engine | Phase 0, Phase 5 | Not Started |
@@ -240,7 +240,7 @@ Persistent repository knowledge model in `PostgreSQL`, file/symbol indexing, rel
 - Exact PostgreSQL indexing/representation strategy for graph-like relationship queries (`docs/04_DISCOVERY/OPEN_QUESTIONS.md`).
 
 ### 9. Status
-`Ready`
+`Verified` (`003_repository_knowledge.sql`, `KnowledgeRepository`, `RipgrepSearchService`, `RepositoryKnowledgeService`, `tsc --noEmit`, `eslint`, `nest build`, and `jest` 18/18 including incremental indexing, freshness checks, symbol/caller/callee/traversal queries, and `ripgrep` search integration tests all verified)
 
 ---
 
@@ -278,7 +278,7 @@ Provider-agnostic Git provider integration architecture, initial GitHub integrat
 - Confirmation of initial Git provider scope (GitHub first vs. GitLab/Azure DevOps/Bitbucket).
 
 ### 9. Status
-`Not Started`
+`Ready`
 
 ---
 

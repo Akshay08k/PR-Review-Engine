@@ -6,10 +6,10 @@
 
 **Stage:** Iterative module-by-module implementation  
 **Development workflow:** `Plan → Implement → Test → Observe → Evaluate → Refine → Verify → Integrate` (see `docs/DEVELOPMENT_ROADMAP.md`)  
-**Current development phase:** `Phase 3 — Repository Knowledge and Search` (`Ready`; `Phase 0`, `Phase 1`, and `Phase 2` are `Verified`)  
-**Current active task:** `None started yet` (next: `Phase 3 — Persistent repository knowledge model, indexing, ripgrep search, graph-like traversal, and incremental indexing`)  
-**Implementation status:** Phase 0–2 verified end-to-end; ready to begin Phase 3  
-**Last updated:** 2026-12-15
+**Current development phase:** `Phase 4 — Git and PR Integration` (`Ready`; `Phase 0`–`Phase 3` are `Verified`)  
+**Current active task:** `None started yet` (next: `Phase 4 — Git provider integration, webhook handling, PR metadata, diff extraction, and changed-symbol identification`)  
+**Implementation status:** Phase 0–3 verified end-to-end (`Repository Intelligence` Phases 1–3 complete); ready to begin Phase 4  
+**Last updated:** 2026-12-18
 
 ---
 
@@ -37,7 +37,7 @@
 
 | Module | Status | Notes |
 |---|---|---|
-| Repository Intelligence | In Progress (Phase 1 & 2 Verified) | Phase 1 (registration, Git CLI, scanner, PostgreSQL) & Phase 2 (language detection, Tree-sitter, Roslyn C# semantic analyzer) verified; Phase 3 (`Knowledge & Search`) next |
+| Repository Intelligence | Verified (Phases 1–3) | Phase 1 (registration, Git CLI, scanner), Phase 2 (Tree-sitter, Roslyn C#), and Phase 3 (PostgreSQL knowledge index, ripgrep search, graph-like traversal, incremental indexing, freshness) all verified |
 | Context Engine | Ready for implementation | Confirmed diff-first & 3-layer separation; large-PR/batching/retention proposals documented; no code implemented yet |
 | Impact Analysis | Ready for implementation | Confirmed consumer of Repository Intelligence; no code implemented yet |
 | Decision Engine | Ready for implementation | Confirmed evidence-backed evaluation direction; scoring formula/thresholds deferred; no code implemented yet |
@@ -93,6 +93,15 @@
 ---
 
 ## Update log
+
+### 2026-12-18 — Phase 3 Repository Knowledge and Search Verified
+
+- **Discussed / Worked on:** Approved minimal Phase 3.1 persistence design (`003_repository_knowledge.sql`) and implemented Phase 3 (`KnowledgeRepository`, `RipgrepSearchService` via `@vscode/ripgrep`, `RepositoryKnowledgeService`, and controller query endpoints).
+- **Implemented / Verified:**
+  - `tsc --noEmit`, `eslint` (0 errors, 0 warnings), `nest build`, and `jest` (8 suites, 18/18 tests passing).
+  - Verified incremental indexing (`reusedFilesCount` vs. `parsedFilesCount`), revision-aware freshness, symbol search, caller/callee lookup, bounded graph-like traversal, and `ripgrep` text search in [repository-knowledge.integration.spec.ts](app/backend/test/repository-knowledge.integration.spec.ts).
+  - Marked `Phase 3 — Repository Knowledge and Search` as `Verified` and `Phase 4 — Git and PR Integration` as `Ready`.
+- **Next:** Begin `Phase 4 — Git and PR Integration`.
 
 ### 2026-12-15 — Phase 2 Code Understanding Verified
 
