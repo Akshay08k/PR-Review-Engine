@@ -3,12 +3,15 @@ import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
 import { DatabaseService } from './database.service';
 
+const MIGRATION_ADVISORY_LOCK_ID = 74829104;
+
 @Injectable()
 export class MigrationService {
   constructor(private readonly database: DatabaseService) {}
 
   /**
-   * Runs any pending .sql migrations in lexical order inside per-file transactions.
+   * Runs any pending .sql migrations in lexical order inside per-file transactions,
+   * serialized across processes/workers via a PostgreSQL advisory lock.
    */
   async runMigrations(migrationsDir?: string): Promise<string[]> {
     const dir = migrationsDir ?? path.join(__dirname, 'migrations');
@@ -17,6 +20,10 @@ export class MigrationService {
     const appliedNow: string[] = [];
 
     try {
+      await client.query('SELECT pg_advisory_lock($1)', [
+        MIGRATION_ADVISORY_LOCK_ID,
+      ]);
+
       await client.query(`
         CREATE TABLE IF NOT EXISTS schema_migrations (
           version VARCHAR(255) PRIMARY KEY,
@@ -54,7 +61,13 @@ export class MigrationService {
 
       return appliedNow;
     } finally {
-      client.release();
+      try {
+        await client.query('SELECT pg_advisory_unlock($1)', [
+          MIGRATION_ADVISORY_LOCK_ID,
+        ]);
+      } finally {
+        client.release();
+      }
     }
   }
 }

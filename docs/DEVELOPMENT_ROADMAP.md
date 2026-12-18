@@ -4,8 +4,8 @@
 
 ## Current Tracking Summary
 
-- **Overall Current Phase:** `Phase 4 — Git and PR Integration` (`Ready`; `Phase 0`–`Phase 3` are `Verified`)
-- **Current Active Task:** `None started yet` (next: `Phase 4 — Git provider integration architecture, initial GitHub integration, webhook handling, PR metadata ingestion, diff extraction, and changed-symbol identification`)
+- **Overall Current Phase:** `Phase 5 — Context Engine` (`Ready`; `Phase 0`–`Phase 4` are `Verified`)
+- **Current Active Task:** `None started yet` (next: `Phase 5 — PR diff-first discovery, 3-layer Context Management, Reusable Context Cache, bounded batching/rollover, and failure recovery`)
 - **Last Updated:** `2026-12-18`
 
 ---
@@ -68,9 +68,9 @@ This roadmap builds on the confirmed decisions in `AGENTS.md`, `docs/02_PRODUCT_
 | Phase 1 | Repository Intelligence Foundation | Phase 0 | Verified |
 | Phase 2 | Code Understanding | Phase 0, Phase 1 | Verified |
 | Phase 3 | Repository Knowledge and Search | Phase 0, Phase 1, Phase 2 | Verified |
-| Phase 4 | Git and PR Integration | Phase 0, Phase 1 | Ready |
-| Phase 5 | Context Engine | Phase 0, Phase 1, Phase 2, Phase 3, Phase 4 | Not Started |
-| Phase 6 | Impact Analysis | Phase 1, Phase 2, Phase 3, Phase 4 | Not Started |
+| Phase 4 | Git and PR Integration | Phase 0, Phase 1 | Verified |
+| Phase 5 | Context Engine | Phase 0, Phase 1, Phase 2, Phase 3, Phase 4 | Ready |
+| Phase 6 | Impact Analysis | Phase 1, Phase 2, Phase 3, Phase 4 | Ready |
 | Phase 7 | Decision Engine | Phase 0, Phase 5 | Not Started |
 | Phase 8 | End-to-End Review Workflow | Phase 1–7 | Not Started |
 | Phase 9 | Developer Experience | Phase 0, Phase 4, Phase 8 | Not Started |
@@ -278,7 +278,7 @@ Provider-agnostic Git provider integration architecture, initial GitHub integrat
 - Confirmation of initial Git provider scope (GitHub first vs. GitLab/Azure DevOps/Bitbucket).
 
 ### 9. Status
-`Ready`
+`Verified` (`004_pr_integration.sql`, `parseUnifiedDiff`, `GitService.diffRevisions`, `GitHubProviderAdapter`, `PrSymbolMapper`, `PrIntegrationService`, `tsc --noEmit`, `eslint`, `nest build`, and `jest` 21/21 including webhook HMAC verification, diff/symbol mapping, and revision-superseding lifecycle integration tests all verified)
 
 ---
 
@@ -321,7 +321,7 @@ PR diff-first discovery, context source discovery, relevant-file retrieval, Repo
 - MVP context source set, dynamic batch sizing, file grouping rules, rollover preservation details, cache invalidation keys, checkpoint storage, failure classification, and per-layer retention (`docs/04_DISCOVERY/OPEN_QUESTIONS.md`).
 
 ### 9. Status
-`Not Started`
+`Ready`
 
 ---
 
@@ -359,7 +359,7 @@ Changed-file/symbol analysis, relationship-based candidate discovery, affected c
 - Impact ranking weights and traversal depth limits (`docs/04_DISCOVERY/OPEN_QUESTIONS.md`).
 
 ### 9. Status
-`Not Started`
+`Ready`
 
 ---
 

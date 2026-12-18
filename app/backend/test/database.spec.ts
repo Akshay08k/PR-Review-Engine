@@ -30,9 +30,10 @@ describe('DatabaseService & MigrationService', () => {
 
     const queryMock = jest
       .fn()
+      .mockResolvedValueOnce({ rows: [] }) // pg_advisory_lock
       .mockResolvedValueOnce({ rows: [] }) // CREATE TABLE IF NOT EXISTS schema_migrations
       .mockResolvedValueOnce({ rows: [{ version: '001_init.sql' }] }) // existing versions
-      .mockResolvedValue({ rows: [] }); // BEGIN, SQL, INSERT, COMMIT
+      .mockResolvedValue({ rows: [] }); // BEGIN, SQL, INSERT, COMMIT, pg_advisory_unlock
 
     const releaseMock = jest.fn();
     const fakeDb = {

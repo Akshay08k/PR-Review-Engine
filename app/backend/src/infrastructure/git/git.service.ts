@@ -2,6 +2,7 @@ import { HttpStatus, Injectable } from '@nestjs/common';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { AppError } from '../errors/app.error';
+import { GitFileDiff, parseUnifiedDiff } from './diff-parser';
 
 const execFileAsync = promisify(execFile);
 const MAX_BUFFER_BYTES = 20 * 1024 * 1024;
@@ -172,6 +173,24 @@ export class GitService {
       `${commitSha}:${filePath}`,
     ]);
     return stdout;
+  }
+
+  /**
+   * Extracts structured unified diffs between baseSha and headSha using two-dot or merge-base diff.
+   */
+  async diffRevisions(
+    repoPath: string,
+    baseSha: string,
+    headSha: string,
+  ): Promise<GitFileDiff[]> {
+    const { stdout } = await this.runGit(repoPath, [
+      'diff',
+      '--unified=3',
+      '--find-renames',
+      '--no-color',
+      `${baseSha}..${headSha}`,
+    ]);
+    return parseUnifiedDiff(stdout.toString('utf8'));
   }
 
   private async runGit(

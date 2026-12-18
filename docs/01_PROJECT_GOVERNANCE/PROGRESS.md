@@ -6,9 +6,9 @@
 
 **Stage:** Iterative module-by-module implementation  
 **Development workflow:** `Plan → Implement → Test → Observe → Evaluate → Refine → Verify → Integrate` (see `docs/DEVELOPMENT_ROADMAP.md`)  
-**Current development phase:** `Phase 4 — Git and PR Integration` (`Ready`; `Phase 0`–`Phase 3` are `Verified`)  
-**Current active task:** `None started yet` (next: `Phase 4 — Git provider integration, webhook handling, PR metadata, diff extraction, and changed-symbol identification`)  
-**Implementation status:** Phase 0–3 verified end-to-end (`Repository Intelligence` Phases 1–3 complete); ready to begin Phase 4  
+**Current development phase:** `Phase 5 — Context Engine` (`Ready`; `Phase 0`–`Phase 4` are `Verified`)  
+**Current active task:** `None started yet` (next: `Phase 5 — PR diff-first discovery, 3-layer Context Management, Reusable Context Cache, bounded batching/rollover, and failure recovery`)  
+**Implementation status:** Phase 0–4 verified end-to-end; ready to begin Phase 5 (Phase 6 `Impact Analysis` dependencies also satisfied)  
 **Last updated:** 2026-12-18
 
 ---
@@ -93,6 +93,16 @@
 ---
 
 ## Update log
+
+### 2026-12-18 — Phase 4 Git and PR Integration Verified
+
+- **Discussed / Worked on:** Implemented Phase 4 (`004_pr_integration.sql`, `parseUnifiedDiff`, `GitService.diffRevisions`, `GitProviderAdapter` + `GitHubProviderAdapter`, `PrSymbolMapper`, `PrIntegrationRepository`, `PrIntegrationService`, `PrIntegrationController`, and advisory-lock serialization in `MigrationService`).
+- **Implemented / Verified:**
+  - `tsc --noEmit`, `eslint` (0 errors, 0 warnings), `nest build`, and `jest` (10 suites, 21/21 tests passing).
+  - Verified unified diff parsing and GitHub HMAC-SHA256 webhook verification/normalization in [pr-integration.spec.ts](app/backend/test/pr-integration.spec.ts).
+  - Verified real Git branch diffs, exact changed-line-to-symbol mapping, and revision superseding on new commits in [pr-integration.integration.spec.ts](app/backend/test/pr-integration.integration.spec.ts).
+  - Marked `Phase 4 — Git and PR Integration` as `Verified`, and `Phase 5` & `Phase 6` as `Ready`.
+- **Next:** Begin `Phase 5 — Context Engine`.
 
 ### 2026-12-18 — Phase 3 Repository Knowledge and Search Verified
 

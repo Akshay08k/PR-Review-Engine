@@ -8,6 +8,7 @@ import { GitModule } from './infrastructure/git/git.module';
 import { AiModule } from './infrastructure/ai/ai.module';
 import { JobsModule } from './infrastructure/jobs/jobs.module';
 import { RepositoryIntelligenceModule } from './modules/repository-intelligence/repository-intelligence.module';
+import { PrIntegrationModule } from './modules/pr-integration/pr-integration.module';
 import { ContextEngineModule } from './modules/context-engine/context-engine.module';
 import { ImpactAnalysisModule } from './modules/impact-analysis/impact-analysis.module';
 import { DecisionEngineModule } from './modules/decision-engine/decision-engine.module';
@@ -23,6 +24,7 @@ import { DecisionEngineModule } from './modules/decision-engine/decision-engine.
     JobsModule,
     HealthModule,
     RepositoryIntelligenceModule,
+    PrIntegrationModule,
     ContextEngineModule,
     ImpactAnalysisModule,
     DecisionEngineModule,
