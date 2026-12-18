@@ -468,6 +468,97 @@ export class KnowledgeRepository {
   }
 
   /**
+   * Finds files at the given revision that import or semantically reference targetFilePath.
+   */
+  async findReverseDependents(
+    revisionId: string,
+    targetFilePath: string,
+    limit = 100,
+  ): Promise<{
+    importingFiles: Array<{
+      sourceFilePath: string;
+      importSource: string;
+      specifiers: string[];
+      line: number;
+    }>;
+    referencingFiles: IndexedReferenceRecord[];
+  }> {
+    const safeLimit = Math.min(Math.max(limit, 1), 200);
+    const allFilesRes = await this.database.query<{ file_path: string }>(
+      'SELECT file_path FROM repository_files WHERE revision_id = $1',
+      [revisionId],
+    );
+    const knownFiles = new Set(allFilesRes.rows.map((r) => r.file_path));
+
+    const impRes = await this.database.query<ImportRow>(
+      `
+      SELECT ri.*, rf.file_path AS source_file_path
+      FROM repository_imports ri
+      INNER JOIN repository_files rf ON rf.id = ri.source_file_id
+      WHERE ri.revision_id = $1
+        AND rf.file_path <> $2
+      ORDER BY rf.file_path ASC, ri.line ASC
+      `,
+      [revisionId, targetFilePath],
+    );
+
+    const importingFiles: Array<{
+      sourceFilePath: string;
+      importSource: string;
+      specifiers: string[];
+      line: number;
+    }> = [];
+
+    for (const row of impRes.rows) {
+      const resolved = this.resolveRelativeImport(
+        row.source_file_path,
+        row.import_source,
+        knownFiles,
+      );
+      if (resolved === targetFilePath) {
+        importingFiles.push({
+          sourceFilePath: row.source_file_path,
+          importSource: row.import_source,
+          specifiers: row.specifiers ?? [],
+          line: row.line,
+        });
+        if (importingFiles.length >= safeLimit) {
+          break;
+        }
+      }
+    }
+
+    const refRes = await this.database.query<ReferenceRow>(
+      `
+      SELECT rr.*, rf.file_path AS source_file_path
+      FROM repository_references rr
+      INNER JOIN repository_files rf ON rf.id = rr.source_file_id
+      WHERE rr.revision_id = $1
+        AND rr.target_file_path = $2
+        AND rf.file_path <> $2
+      ORDER BY rf.file_path ASC, rr.line ASC
+      LIMIT $3
+      `,
+      [revisionId, targetFilePath, safeLimit],
+    );
+
+    const referencingFiles: IndexedReferenceRecord[] = refRes.rows.map((r) => ({
+      id: r.id,
+      repositoryId: r.repository_id,
+      revisionId: r.revision_id,
+      sourceFileId: r.source_file_id,
+      sourceFilePath: r.source_file_path,
+      symbolName: r.symbol_name,
+      kind: r.kind,
+      line: r.line,
+      targetFilePath: r.target_file_path,
+      targetSymbol: r.target_symbol,
+    }));
+
+    return { importingFiles, referencingFiles };
+  }
+
+  /**
    * Performs bounded breadth-first graph-like traversal over imports and references
    * starting from a file path within a repository revision.
    */

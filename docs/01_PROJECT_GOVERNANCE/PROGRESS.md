@@ -6,9 +6,9 @@
 
 **Stage:** Iterative module-by-module implementation  
 **Development workflow:** `Plan → Implement → Test → Observe → Evaluate → Refine → Verify → Integrate` (see `docs/DEVELOPMENT_ROADMAP.md`)  
-**Current development phase:** `Phase 6 — Impact Analysis` (`Ready`; `Phase 0`–`Phase 5` are `Verified`)  
-**Current active task:** `None started yet` (next: `Phase 6 — Relationship-based affected code discovery, impact ranking, test/component discovery, and evidence-backed explanations`)  
-**Implementation status:** Phase 0–5 verified end-to-end; ready to begin Phase 6 (`Impact Analysis`)  
+**Current development phase:** `Phase 7 — Decision Engine` (`Ready`; `Phase 0`–`Phase 6` are `Verified`)  
+**Current active task:** `None started yet` (next: `Phase 7 — Provider-independent AI adapter, deterministic + reasoned evaluation, evidence validation, findings, scoring, and critical finding override`)  
+**Implementation status:** Phase 0–6 verified end-to-end; ready to begin Phase 7 (`Decision Engine`)  
 **Last updated:** 2026-12-18
 
 ---
@@ -39,7 +39,7 @@
 |---|---|---|
 | Repository Intelligence | Verified (Phases 1–3) | Phase 1 (registration, Git CLI, scanner), Phase 2 (Tree-sitter, Roslyn C#), and Phase 3 (PostgreSQL knowledge index, ripgrep search, graph-like traversal, incremental indexing, freshness) all verified |
 | Context Engine | Verified (Phase 5) | Hybrid Ephemeral-First 3-layer Context Management (`pr_context_sessions`, `reusable_context_cache`, `context_history`), diff-first retrieval, 400+ file batching/rollover, checkpoints, retries, and independent 7-day cleanup verified |
-| Impact Analysis | Ready for implementation | Confirmed consumer of Repository Intelligence; no code implemented yet |
+| Impact Analysis | Verified (Phase 6) | Consumes shared Repository Intelligence (`findCallers`, `findReverseDependents`, `listFilesAtRevision`) to identify, rank, and explain affected files, tests, and components with line-level evidence |
 | Decision Engine | Ready for implementation | Confirmed evidence-backed evaluation direction; scoring formula/thresholds deferred; no code implemented yet |
 
 ### Implementation pipeline buckets
@@ -93,6 +93,16 @@
 ---
 
 ## Update log
+
+### 2026-12-18 — Phase 6 Impact Analysis Verified
+
+- **Discussed / Worked on:** Added `findReverseDependents` to Repository Intelligence (`KnowledgeRepository` + `RepositoryKnowledgeService`) and implemented Phase 6 (`impact-analysis.types`, `impact-ranker`, `ImpactAnalysisService`, `ImpactAnalysisController`, `ImpactAnalysisModule`).
+- **Implemented / Verified:**
+  - `tsc --noEmit`, `eslint` (0 errors, 0 warnings), `nest build`, and `jest` (14 suites, 27/27 tests passing).
+  - Verified impact ranking, component extraction, and evidence explanations in [impact-analysis.spec.ts](app/backend/test/impact-analysis.spec.ts).
+  - Verified multi-module direct callers, transitive dependents, affected tests, component aggregation, and unrelated-module exclusion via Repository Intelligence in [impact-analysis.integration.spec.ts](app/backend/test/impact-analysis.integration.spec.ts).
+  - Marked `Phase 6 — Impact Analysis` as `Verified` and `Phase 7 — Decision Engine` as `Ready`.
+- **Next:** Begin `Phase 7 — Decision Engine`.
 
 ### 2026-12-18 — Phase 5 Context Engine Verified
 

@@ -174,6 +174,31 @@ export class RepositoryKnowledgeService {
     return this.knowledgeRepo.findCallees(revisionId, filePath, limit);
   }
 
+  async findReverseDependents(
+    repositoryId: string,
+    commitSha: string,
+    targetFilePath: string,
+    limit?: number,
+  ): Promise<{
+    importingFiles: Array<{
+      sourceFilePath: string;
+      importSource: string;
+      specifiers: string[];
+      line: number;
+    }>;
+    referencingFiles: IndexedReferenceRecord[];
+  }> {
+    const revisionId = await this.requireIndexedRevisionId(
+      repositoryId,
+      commitSha,
+    );
+    return this.knowledgeRepo.findReverseDependents(
+      revisionId,
+      targetFilePath,
+      limit,
+    );
+  }
+
   async traverseRelatedFiles(
     repositoryId: string,
     commitSha: string,

@@ -4,8 +4,8 @@
 
 ## Current Tracking Summary
 
-- **Overall Current Phase:** `Phase 6 — Impact Analysis` (`Ready`; `Phase 0`–`Phase 5` are `Verified`)
-- **Current Active Task:** `None started yet` (next: `Phase 6 — Changed-file/symbol analysis, relationship-based candidate discovery, affected code & test identification, impact ranking, and evidence-backed impact explanations`)
+- **Overall Current Phase:** `Phase 7 — Decision Engine` (`Ready`; `Phase 0`–`Phase 6` are `Verified`)
+- **Current Active Task:** `None started yet` (next: `Phase 7 — Provider-independent AI adapter, deterministic + reasoned evaluation, evidence validation, findings, scoring, recommendation, and critical finding override`)
 - **Last Updated:** `2026-12-18`
 
 ---
@@ -70,8 +70,8 @@ This roadmap builds on the confirmed decisions in `AGENTS.md`, `docs/02_PRODUCT_
 | Phase 3 | Repository Knowledge and Search | Phase 0, Phase 1, Phase 2 | Verified |
 | Phase 4 | Git and PR Integration | Phase 0, Phase 1 | Verified |
 | Phase 5 | Context Engine | Phase 0, Phase 1, Phase 2, Phase 3, Phase 4 | Verified |
-| Phase 6 | Impact Analysis | Phase 1, Phase 2, Phase 3, Phase 4 | Ready |
-| Phase 7 | Decision Engine | Phase 0, Phase 5 | Not Started |
+| Phase 6 | Impact Analysis | Phase 1, Phase 2, Phase 3, Phase 4 | Verified |
+| Phase 7 | Decision Engine | Phase 0, Phase 5 | Ready |
 | Phase 8 | End-to-End Review Workflow | Phase 1–7 | Not Started |
 | Phase 9 | Developer Experience | Phase 0, Phase 4, Phase 8 | Not Started |
 | Phase 10 | Feedback and Learning | Phase 7, Phase 8, Phase 9 | Not Started |
@@ -359,7 +359,7 @@ Changed-file/symbol analysis, relationship-based candidate discovery, affected c
 - Impact ranking weights and traversal depth limits (`docs/04_DISCOVERY/OPEN_QUESTIONS.md`).
 
 ### 9. Status
-`Verified` (`005_context_engine.sql`, 3-layer `ContextEngineRepository`, `ContextBatchingService`, `context-budget`, `ContextEngineService`, `ContextEngineController`, `tsc --noEmit`, `eslint`, `nest build`, and `jest` 24/24 including 420-file batching/rollover, diff-first retrieval, commit-specific session isolation, cache validation, retry limits, and independent session cleanup tests all verified)
+`Verified` (`findReverseDependents` in Repository Intelligence, `impact-ranker`, `ImpactAnalysisService`, `ImpactAnalysisController`, `tsc --noEmit`, `eslint`, `nest build`, and `jest` 27/27 including multi-module caller, transitive dependent, test, and component discovery tests all verified)
 
 ---
 
@@ -399,7 +399,7 @@ PR change understanding, structured change summaries, code evaluation (correctne
 - Final evaluation categories, score meaning, deterministic vs. AI boundary, severity/confidence rules, deduplication, blocker thresholds, and AI finding validation (`docs/04_DISCOVERY/OPEN_QUESTIONS.md`).
 
 ### 9. Status
-`Not Started`
+`Ready`
 
 ---
 
