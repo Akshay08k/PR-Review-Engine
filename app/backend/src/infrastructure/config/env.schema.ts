@@ -14,6 +14,10 @@ export const envSchema = z.object({
   DB_PASSWORD: z.string().default('postgres'),
   DB_POOL_MAX: z.coerce.number().int().positive().default(10),
   GITHUB_WEBHOOK_SECRET: z.string().min(1).optional(),
+  CONTEXT_SESSION_RETENTION_DAYS: z.coerce.number().int().positive().default(7),
+  CONTEXT_DEFAULT_TOKEN_BUDGET: z.coerce.number().int().positive().default(24000),
+  CONTEXT_MAX_BATCH_FILES: z.coerce.number().int().positive().default(20),
+  CONTEXT_MAX_RETRIES: z.coerce.number().int().nonnegative().default(3),
 });
 
 export type AppEnv = z.infer<typeof envSchema>;

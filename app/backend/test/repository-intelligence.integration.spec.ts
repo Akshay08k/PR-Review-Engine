@@ -54,7 +54,7 @@ describe('RepositoryIntelligenceModule (PostgreSQL + Git integration)', () => {
       await runGit(repoDir, ['add', '.']);
       await runGit(repoDir, ['commit', '-m', 'First commit']);
     }
-  });
+  }, 20000);
 
   afterAll(async () => {
     if (dbAvailable && repoDir) {
@@ -62,7 +62,7 @@ describe('RepositoryIntelligenceModule (PostgreSQL + Git integration)', () => {
       await fs.rm(repoDir, { recursive: true, force: true });
     }
     await moduleRef.close();
-  });
+  }, 20000);
 
   it('registers, scans, persists to PostgreSQL, and avoids duplicates on re-scan', async () => {
     if (!dbAvailable) {

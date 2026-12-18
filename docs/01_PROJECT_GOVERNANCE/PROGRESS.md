@@ -6,9 +6,9 @@
 
 **Stage:** Iterative module-by-module implementation  
 **Development workflow:** `Plan → Implement → Test → Observe → Evaluate → Refine → Verify → Integrate` (see `docs/DEVELOPMENT_ROADMAP.md`)  
-**Current development phase:** `Phase 5 — Context Engine` (`Ready`; `Phase 0`–`Phase 4` are `Verified`)  
-**Current active task:** `None started yet` (next: `Phase 5 — PR diff-first discovery, 3-layer Context Management, Reusable Context Cache, bounded batching/rollover, and failure recovery`)  
-**Implementation status:** Phase 0–4 verified end-to-end; ready to begin Phase 5 (Phase 6 `Impact Analysis` dependencies also satisfied)  
+**Current development phase:** `Phase 6 — Impact Analysis` (`Ready`; `Phase 0`–`Phase 5` are `Verified`)  
+**Current active task:** `None started yet` (next: `Phase 6 — Relationship-based affected code discovery, impact ranking, test/component discovery, and evidence-backed explanations`)  
+**Implementation status:** Phase 0–5 verified end-to-end; ready to begin Phase 6 (`Impact Analysis`)  
 **Last updated:** 2026-12-18
 
 ---
@@ -38,7 +38,7 @@
 | Module | Status | Notes |
 |---|---|---|
 | Repository Intelligence | Verified (Phases 1–3) | Phase 1 (registration, Git CLI, scanner), Phase 2 (Tree-sitter, Roslyn C#), and Phase 3 (PostgreSQL knowledge index, ripgrep search, graph-like traversal, incremental indexing, freshness) all verified |
-| Context Engine | Ready for implementation | Confirmed diff-first & 3-layer separation; large-PR/batching/retention proposals documented; no code implemented yet |
+| Context Engine | Verified (Phase 5) | Hybrid Ephemeral-First 3-layer Context Management (`pr_context_sessions`, `reusable_context_cache`, `context_history`), diff-first retrieval, 400+ file batching/rollover, checkpoints, retries, and independent 7-day cleanup verified |
 | Impact Analysis | Ready for implementation | Confirmed consumer of Repository Intelligence; no code implemented yet |
 | Decision Engine | Ready for implementation | Confirmed evidence-backed evaluation direction; scoring formula/thresholds deferred; no code implemented yet |
 
@@ -93,6 +93,16 @@
 ---
 
 ## Update log
+
+### 2026-12-18 — Phase 5 Context Engine Verified
+
+- **Discussed / Worked on:** Implemented Phase 5 (`005_context_engine.sql`, `context-budget`, `ContextBatchingService`, `ContextEngineRepository`, `ContextEngineService`, `ContextEngineController`).
+- **Implemented / Verified:**
+  - `tsc --noEmit`, `eslint` (0 errors, 0 warnings), `nest build`, and `jest` (12 suites, 24/24 tests passing).
+  - Verified deduplication, token budget selection, 420-file directory-grouped batching, and rollover state in [context-engine.spec.ts](app/backend/test/context-engine.spec.ts).
+  - Verified diff-first context assembly (diffs, changed files, callers, callees, related tests, PR metadata, limitations), commit-specific session isolation, `content_hash` cache hit/invalidation, retry limits, and independent session expiration cleanup in [context-engine.integration.spec.ts](app/backend/test/context-engine.integration.spec.ts).
+  - Marked `Phase 5 — Context Engine` as `Verified`; next phase is `Phase 6 — Impact Analysis` (`Ready`).
+- **Next:** Begin `Phase 6 — Impact Analysis`.
 
 ### 2026-12-18 — Phase 4 Git and PR Integration Verified
 

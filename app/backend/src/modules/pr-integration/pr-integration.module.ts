@@ -15,6 +15,6 @@ import { PrSymbolMapper } from './pr-symbol-mapper';
     PrIntegrationRepository,
     PrIntegrationService,
   ],
-  exports: [PrIntegrationService],
+  exports: [PrIntegrationService, PrIntegrationRepository],
 })
 export class PrIntegrationModule {}
