@@ -11,6 +11,8 @@ import { PrIntegrationModule } from './modules/pr-integration/pr-integration.mod
 import { ContextEngineModule } from './modules/context-engine/context-engine.module';
 import { ImpactAnalysisModule } from './modules/impact-analysis/impact-analysis.module';
 import { DecisionEngineModule } from './modules/decision-engine/decision-engine.module';
+import { ReviewWorkflowModule } from './modules/review-workflow/review-workflow.module';
+import { ReviewWorkerRunner } from './modules/review-workflow/review-worker.runner';
 
 @Module({
   imports: [
@@ -26,6 +28,8 @@ import { DecisionEngineModule } from './modules/decision-engine/decision-engine.
     ContextEngineModule,
     ImpactAnalysisModule,
     DecisionEngineModule,
+    ReviewWorkflowModule,
   ],
+  providers: [ReviewWorkerRunner],
 })
 export class WorkerModule {}

@@ -46,6 +46,8 @@ services:
     environment:
       NODE_ENV: ${NODE_ENV:-development}
       LOG_LEVEL: ${LOG_LEVEL:-info}
+      WORKER_POLL_ENABLED: "true"
+      WORKER_POLL_INTERVAL_MS: "3000"
       DB_HOST: postgres
       DB_PORT: 5432
       DB_NAME: ${DB_NAME:-pr_review_engine}

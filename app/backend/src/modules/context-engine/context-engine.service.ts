@@ -314,6 +314,16 @@ export class ContextEngineService {
     return { deletedCount };
   }
 
+  async recordHistoryEntry(params: {
+    repositoryId: string;
+    pullRequestId?: string | null;
+    commitSha: string;
+    summary: string;
+    metadata?: Record<string, unknown>;
+  }): Promise<void> {
+    await this.contextRepo.addHistoryEntry(params);
+  }
+
   private async collectBatchItems(params: {
     repositoryId: string;
     rootPath: string;

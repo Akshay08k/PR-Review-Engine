@@ -4,8 +4,8 @@
 
 ## Current Tracking Summary
 
-- **Overall Current Phase:** `Phase 8 — End-to-End Review Workflow` (`Ready`; `Phase 0`–`Phase 7` are `Verified`)
-- **Current Active Task:** `None started yet` (next: `Phase 8 — Connect all four engines, durable PostgreSQL-backed review job orchestration, retries, partial failure handling, and review result persistence`)
+- **Overall Current Phase:** `Phase 9 — Developer Experience` (`Ready`; `Phase 0`–`Phase 8` are `Verified`)
+- **Current Active Task:** `None started yet` (next: `Phase 9 — Angular application foundation, repository & PR review dashboards, change summaries, findings/evidence presentation, impact visualization, score/recommendation display, and developer feedback controls`)
 - **Last Updated:** `2026-12-18`
 
 ---
@@ -72,8 +72,8 @@ This roadmap builds on the confirmed decisions in `AGENTS.md`, `docs/02_PRODUCT_
 | Phase 5 | Context Engine | Phase 0, Phase 1, Phase 2, Phase 3, Phase 4 | Verified |
 | Phase 6 | Impact Analysis | Phase 1, Phase 2, Phase 3, Phase 4 | Verified |
 | Phase 7 | Decision Engine | Phase 0, Phase 5 | Verified |
-| Phase 8 | End-to-End Review Workflow | Phase 1–7 | Ready |
-| Phase 9 | Developer Experience | Phase 0, Phase 4, Phase 8 | Not Started |
+| Phase 8 | End-to-End Review Workflow | Phase 1–7 | Verified |
+| Phase 9 | Developer Experience | Phase 0, Phase 4, Phase 8 | Ready |
 | Phase 10 | Feedback and Learning | Phase 7, Phase 8, Phase 9 | Not Started |
 | Phase 11 | Security and Reliability | Phase 0–9 | Not Started |
 | Phase 12 | Performance and Scalability | Phase 3, Phase 5, Phase 8, Phase 11 | Not Started |
@@ -438,7 +438,7 @@ Connecting all four engines, complete PR review orchestration, durable job execu
 - Durable `PostgreSQL`-backed job-processing implementation details and PR status/comment publishing rules.
 
 ### 9. Status
-`Ready`
+`Verified` (`006_review_workflow.sql`, durable `PostgreSQL` `FOR UPDATE SKIP LOCKED` `JobsModule`, `ReviewWorkflowRepository`, `ReviewOrchestratorService`, `ReviewWorkerRunner`, `ReviewWorkflowController`, `tsc --noEmit`, `eslint`, `nest build`, `jest` 33/33 across 17 suites including E2E workflow, partial-failure, and transient retry recovery tests, plus live Docker Compose API/Worker rebuild & health check all verified)
 
 ---
 
@@ -476,7 +476,7 @@ Build the `Angular` web application so reviewers and teams can inspect repositor
 - UI/UX layout details, authentication flow in UI, and PR provider deep-linking.
 
 ### 9. Status
-`Not Started`
+`Ready`
 
 ---
 

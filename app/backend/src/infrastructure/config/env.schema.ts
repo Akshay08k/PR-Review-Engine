@@ -22,6 +22,11 @@ export const envSchema = z.object({
   AI_BASE_URL: z.string().url().optional(),
   AI_API_KEY: z.string().min(1).optional(),
   AI_MODEL: z.string().min(1).optional(),
+  WORKER_POLL_ENABLED: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((v) => v === 'true'),
+  WORKER_POLL_INTERVAL_MS: z.coerce.number().int().positive().default(3000),
 });
 
 export type AppEnv = z.infer<typeof envSchema>;

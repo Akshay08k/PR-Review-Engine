@@ -1,0 +1,47 @@
+import { ContextQualityTier } from '../context-engine/context-engine.types';
+import {
+  ChangeSummary,
+  DeterministicCheckInput,
+  DimensionAssessment,
+  ReviewFinding,
+  ReviewRecommendation,
+} from '../decision-engine/decision-engine.types';
+import { ImpactAnalysisReport } from '../impact-analysis/impact-analysis.types';
+
+export type ReviewRunStatus = 'completed' | 'partial' | 'failed';
+
+export interface PartialFailureRecord {
+  stage: 'impact_analysis' | 'ai_reasoning';
+  code: string;
+  message: string;
+  occurredAt: string;
+}
+
+export interface PersistedPrReviewRecord {
+  id: string;
+  reviewJobId: string | null;
+  prRevisionId: string;
+  repositoryId: string;
+  headCommitSha: string;
+  status: ReviewRunStatus;
+  contextSessionId: string | null;
+  contextQuality: ContextQualityTier;
+  score: number;
+  recommendation: ReviewRecommendation;
+  blockerOverrideApplied: boolean;
+  changeSummary: ChangeSummary;
+  impactReport: ImpactAnalysisReport | null;
+  dimensionAssessments: DimensionAssessment[];
+  findings: ReviewFinding[];
+  blockers: ReviewFinding[];
+  limitations: string[];
+  partialFailures: PartialFailureRecord[];
+  aiUsed: boolean;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface ExecuteReviewOptions {
+  deterministicChecks?: DeterministicCheckInput[];
+  includeImpactAnalysis?: boolean;
+}

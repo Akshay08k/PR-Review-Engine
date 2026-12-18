@@ -6,9 +6,9 @@
 
 **Stage:** Iterative module-by-module implementation  
 **Development workflow:** `Plan → Implement → Test → Observe → Evaluate → Refine → Verify → Integrate` (see `docs/DEVELOPMENT_ROADMAP.md`)  
-**Current development phase:** `Phase 8 — End-to-End Review Workflow` (`Ready`; `Phase 0`–`Phase 7` are `Verified`)  
-**Current active task:** `None started yet` (next: `Phase 8 — Orchestrate all four engines via durable PostgreSQL-backed jobs, partial failure handling, retries, and persisted review outputs`)  
-**Implementation status:** Phase 0–7 verified end-to-end (all 4 core engines built and verified independently); ready to begin Phase 8 (`End-to-End Review Workflow`)  
+**Current development phase:** `Phase 9 — Developer Experience` (`Ready`; `Phase 0`–`Phase 8` are `Verified`)  
+**Current active task:** `None started yet` (next: `Phase 9 — Angular application foundation, repository & PR review dashboards, findings/evidence presentation, impact visualization, and developer feedback UI`)  
+**Implementation status:** Phase 0–8 verified end-to-end (all 4 engines + durable PostgreSQL job queue & review persistence running in Docker); ready to begin Phase 9 (`Developer Experience`)  
 **Last updated:** 2026-12-18
 
 ---
@@ -93,6 +93,16 @@
 ---
 
 ## Update log
+
+### 2026-12-18 — Phase 8 End-to-End Review Workflow Verified
+
+- **Discussed / Worked on:** Implemented Phase 8 (`006_review_workflow.sql`, durable PostgreSQL `FOR UPDATE SKIP LOCKED` `JobsModule`, `ReviewWorkflowRepository`, `ReviewOrchestratorService`, `ReviewWorkerRunner`, `ReviewWorkflowController`, and Docker worker polling config).
+- **Implemented / Verified:**
+  - `tsc --noEmit`, `eslint` (0 errors, 0 warnings), `nest build`, and `jest` (17 suites, 33/33 tests passing).
+  - Verified full 4-engine PR review orchestration via durable PostgreSQL jobs, partial-failure tolerance (`status: 'partial'`), and transient job retry recovery in [review-workflow.integration.spec.ts](app/backend/test/review-workflow.integration.spec.ts).
+  - Rebuilt and verified `docker compose` (`pr-review-postgres`, `pr-review-api`, `pr-review-worker`).
+  - Marked `Phase 8 — End-to-End Review Workflow` as `Verified` and `Phase 9 — Developer Experience` as `Ready`.
+- **Next:** Begin `Phase 9 — Developer Experience` (`Angular` application).
 
 ### 2026-12-18 — Phase 7 Decision Engine Verified
 
