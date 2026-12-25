@@ -4,8 +4,8 @@
 
 ## Current Tracking Summary
 
-- **Overall Current Phase:** `Phase 11 — Security and Reliability` (`Ready`; `Phase 0`–`Phase 10` are `Verified`)
-- **Current Active Task:** `None started yet` (next: `Phase 11 — Repository access permissions, credential handling, isolated repository processing, safe Git operations, secret redaction, input validation, tenant isolation, auditability, and source-code privacy`)
+- **Overall Current Phase:** `Phase 12 — Performance and Scalability` (`Ready`; `Phase 0`–`Phase 11` are `Verified`)
+- **Current Active Task:** `None started yet` (next: `Phase 12 — Large repository processing, 400+ file PR batching/memory optimization, concurrent review backpressure, PostgreSQL query tuning, and benchmarks`)
 - **Last Updated:** `2026-12-25`
 
 ---
@@ -75,8 +75,8 @@ This roadmap builds on the confirmed decisions in `AGENTS.md`, `docs/02_PRODUCT_
 | Phase 8 | End-to-End Review Workflow | Phase 1–7 | Verified |
 | Phase 9 | Developer Experience | Phase 0, Phase 4, Phase 8 | Verified |
 | Phase 10 | Feedback and Learning | Phase 7, Phase 8, Phase 9 | Verified |
-| Phase 11 | Security and Reliability | Phase 0–9 | Ready |
-| Phase 12 | Performance and Scalability | Phase 3, Phase 5, Phase 8, Phase 11 | Not Started |
+| Phase 11 | Security and Reliability | Phase 0–9 | Verified |
+| Phase 12 | Performance and Scalability | Phase 3, Phase 5, Phase 8, Phase 11 | Ready |
 | Phase 13 | Release and Deployment | Phase 8, Phase 9, Phase 11, Phase 12 | Not Started |
 
 ---
@@ -553,7 +553,7 @@ Repository access permissions, secure credential handling, isolated repository p
 - All items under `Security and compliance` in `docs/04_DISCOVERY/OPEN_QUESTIONS.md` (external model data-egress policies, compliance standards, retention/deletion SLAs).
 
 ### 9. Status
-`Ready`
+`Verified` (`009_security_reliability.sql`, `SecurityModule`, `SecurityAuthGuard`, `SecurityService` hashed token rotation/revocation & tenant/repo isolation, `SecurityAuditService`, `redactSecrets` on cache/snippets/AI egress, `path-sanitizer` on Git refs/paths/roots, `JobsRepository.requeueStaleJobs`, `git` in Docker runner, `tsc --noEmit`, `eslint`, `nest build`, `jest` 21/21 suites / 40/40 tests against live PostgreSQL, and Docker rebuild/health check all verified)
 
 ---
 
@@ -592,7 +592,7 @@ Large repository processing, large PR processing, bounded batching, memory manag
 - Concrete latency/throughput targets and whether measured bottlenecks justify introducing `Rust`, `Redis`, or dedicated queues.
 
 ### 9. Status
-`Not Started`
+`Ready`
 
 ---
 

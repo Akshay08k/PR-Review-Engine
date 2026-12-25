@@ -6,9 +6,9 @@
 
 **Stage:** Iterative module-by-module implementation  
 **Development workflow:** `Plan → Implement → Test → Observe → Evaluate → Refine → Verify → Integrate` (see `docs/DEVELOPMENT_ROADMAP.md`)  
-**Current development phase:** `Phase 11 — Security and Reliability` (`Ready`; `Phase 0`–`Phase 10` are `Verified`)  
-**Current active task:** `None started yet` (next: `Phase 11 — Repository access permissions, secret redaction, input validation, tenant isolation, safe Git isolation, and auditability`)  
-**Implementation status:** Phase 0–10 verified end-to-end; ready to begin Phase 11 (`Security and Reliability`)  
+**Current development phase:** `Phase 12 — Performance and Scalability` (`Ready`; `Phase 0`–`Phase 11` are `Verified`)  
+**Current active task:** `None started yet` (next: `Phase 12 — Large repository/400+ file PR optimization, memory/backpressure controls, DB optimization, and benchmarks`)  
+**Implementation status:** Phase 0–11 verified end-to-end; ready to begin Phase 12 (`Performance and Scalability`)  
 **Last updated:** 2026-12-25
 
 ---
@@ -93,6 +93,17 @@
 ---
 
 ## Update log
+
+### 2026-12-25 — Phase 11 Security and Reliability Verified
+
+- **Discussed / Worked on:** Implemented Phase 11 (`009_security_reliability.sql`, `SecurityModule`, `SecurityAuthGuard`, `SecurityService` with hashed API tokens, rotation/revocation & tenant/repo access isolation, `SecurityAuditService`, `redactSecrets` on cache/evidence snippets/AI egress, `path-sanitizer` hardening in `GitService`, `JobsRepository.requeueStaleJobs`, repository data purge, and `git` inside Docker backend).
+- **Implemented / Verified:**
+  - `tsc --noEmit`, `eslint` (0 errors, 0 warnings), `nest build`, and `jest` (21 suites, 40/40 tests passing against live PostgreSQL).
+  - Verified secret redaction, path-traversal/Git option-injection rejection, and AI egress redaction + audit logging in [security.spec.ts](app/backend/test/security.spec.ts).
+  - Verified HTTP `401`/`403` auth & tenant isolation, token rotation, cache secret redaction, stale job lock recovery, audit logs, and repository purge in [security.integration.spec.ts](app/backend/test/security.integration.spec.ts).
+  - Rebuilt Docker `backend-api` & `backend-worker` with `git 2.56.1` and verified `/api/health/ready`.
+  - Marked `Phase 11 — Security and Reliability` as `Verified` and `Phase 12 — Performance and Scalability` as `Ready`.
+- **Next:** Begin `Phase 12 — Performance and Scalability`.
 
 ### 2026-12-25 — Phase 10 Feedback and Learning Verified
 
