@@ -6,9 +6,11 @@ import {
   Param,
   Post,
   Query,
+  Req,
 } from '@nestjs/common';
 import { z } from 'zod';
 import { AppError } from '../../infrastructure/errors/app.error';
+import { AuthenticatedRequest } from '../../infrastructure/security/security-auth.guard';
 import { SymbolKind } from './code-understanding/code-understanding.types';
 import {
   IndexedImportRecord,
@@ -46,7 +48,10 @@ export class RepositoryIntelligenceController {
   ) {}
 
   @Post()
-  async register(@Body() body: unknown): Promise<RepositoryRecord> {
+  async register(
+    @Body() body: unknown,
+    @Req() req: AuthenticatedRequest,
+  ): Promise<RepositoryRecord> {
     const parsed = registerRepoSchema.safeParse(body);
     if (!parsed.success) {
       throw new AppError(
@@ -56,12 +61,17 @@ export class RepositoryIntelligenceController {
         parsed.error.issues,
       );
     }
-    return this.service.registerRepository(parsed.data);
+    return this.service.registerRepository({
+      ...parsed.data,
+      tenantId: req.principal?.tenantId,
+    });
   }
 
   @Get()
-  async list(): Promise<RepositoryRecord[]> {
-    return this.service.listRepositories();
+  async list(@Req() req: AuthenticatedRequest): Promise<RepositoryRecord[]> {
+    const repos = await this.service.listRepositories(req.principal?.tenantId);
+    const allowed = req.principal?.allowedRepositoryIds;
+    return allowed ? repos.filter((r) => allowed.includes(r.id)) : repos;
   }
 
   @Get(':id/revisions')

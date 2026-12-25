@@ -7,6 +7,7 @@ import { ErrorsModule } from './infrastructure/errors/errors.module';
 import { GitModule } from './infrastructure/git/git.module';
 import { AiModule } from './infrastructure/ai/ai.module';
 import { JobsModule } from './infrastructure/jobs/jobs.module';
+import { SecurityModule } from './infrastructure/security/security.module';
 import { RepositoryIntelligenceModule } from './modules/repository-intelligence/repository-intelligence.module';
 import { PrIntegrationModule } from './modules/pr-integration/pr-integration.module';
 import { ContextEngineModule } from './modules/context-engine/context-engine.module';
@@ -24,6 +25,7 @@ import { ReviewWorkflowModule } from './modules/review-workflow/review-workflow.
     GitModule,
     AiModule,
     JobsModule,
+    SecurityModule,
     HealthModule,
     RepositoryIntelligenceModule,
     PrIntegrationModule,

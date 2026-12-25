@@ -1,6 +1,7 @@
-import { HttpStatus, Injectable } from '@nestjs/common';
+import { HttpStatus, Injectable, Optional } from '@nestjs/common';
 import { AppError } from '../../infrastructure/errors/app.error';
 import { GitService } from '../../infrastructure/git/git.service';
+import { SecurityAuditService } from '../../infrastructure/security/security-audit.service';
 import { RepositoryIntelligenceRepository } from './repository-intelligence.repository';
 import { RepositoryScannerService } from './repository-scanner.service';
 import {
@@ -17,6 +18,7 @@ export class RepositoryIntelligenceService {
     private readonly repository: RepositoryIntelligenceRepository,
     private readonly scanner: RepositoryScannerService,
     private readonly git: GitService,
+    @Optional() private readonly audit?: SecurityAuditService,
   ) {}
 
   async registerRepository(
@@ -30,11 +32,22 @@ export class RepositoryIntelligenceService {
         HttpStatus.BAD_REQUEST,
       );
     }
-    return this.repository.registerRepository(input);
+    const created = await this.repository.registerRepository(input);
+    if (this.audit) {
+      await this.audit.recordEvent({
+        tenantId: created.tenantId,
+        eventType: 'repository_registered',
+        resourceType: 'repository',
+        resourceId: created.id,
+        outcome: 'allowed',
+        metadata: { name: created.name },
+      });
+    }
+    return created;
   }
 
-  async listRepositories(): Promise<RepositoryRecord[]> {
-    return this.repository.listRepositories();
+  async listRepositories(tenantId?: string): Promise<RepositoryRecord[]> {
+    return this.repository.listRepositories(tenantId);
   }
 
   async listRevisions(

@@ -1,6 +1,8 @@
 import { Controller, Get, ServiceUnavailableException } from '@nestjs/common';
 import { DatabaseService } from '../infrastructure/database/database.service';
+import { PublicRoute } from '../infrastructure/security/security-auth.guard';
 
+@PublicRoute()
 @Controller('health')
 export class HealthController {
   constructor(private readonly database: DatabaseService) {}

@@ -1,5 +1,6 @@
 export interface RepositoryRecord {
   id: string;
+  tenantId: string;
   name: string;
   rootPath: string;
   defaultBranch: string | null;
@@ -38,6 +39,7 @@ export interface ScannedFileMetadata {
 }
 
 export interface RegisterRepositoryInput {
+  tenantId?: string;
   name: string;
   rootPath: string;
   defaultBranch?: string | null;

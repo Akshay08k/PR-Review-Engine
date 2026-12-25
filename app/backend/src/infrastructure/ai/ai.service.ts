@@ -1,5 +1,7 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Optional } from '@nestjs/common';
 import { z } from 'zod';
+import { redactSecrets } from '../security/secret-redactor';
+import { SecurityAuditService } from '../security/security-audit.service';
 import { AiProviderAdapter, AiReasoningRequest } from './ai-provider.types';
 import { OpenAiCompatibleAdapter } from './openai-compatible.adapter';
 
@@ -7,7 +9,10 @@ import { OpenAiCompatibleAdapter } from './openai-compatible.adapter';
 export class AiService {
   private readonly adapter: AiProviderAdapter;
 
-  constructor(openAiCompatible: OpenAiCompatibleAdapter) {
+  constructor(
+    openAiCompatible: OpenAiCompatibleAdapter,
+    @Optional() private readonly audit?: SecurityAuditService,
+  ) {
     this.adapter = openAiCompatible;
   }
 
@@ -16,8 +21,8 @@ export class AiService {
   }
 
   /**
-   * Executes a structured reasoning request through the active provider-independent adapter
-   * and validates JSON output against the supplied Zod schema.
+   * Executes a structured reasoning request through the active provider-independent adapter,
+   * redacting any detected secrets prior to external AI egress and validating JSON output.
    */
   async reasonStructured<T>(
     request: AiReasoningRequest,
@@ -27,7 +32,31 @@ export class AiService {
       return null;
     }
 
-    const response = await this.adapter.complete(request);
+    const sysRedacted = redactSecrets(request.systemPrompt);
+    const userRedacted = redactSecrets(request.userPrompt);
+    const totalRedactions =
+      sysRedacted.redactionCount + userRedacted.redactionCount;
+
+    if (this.audit) {
+      await this.audit.recordEvent({
+        eventType: 'ai_egress',
+        resourceType: 'ai_provider',
+        resourceId: this.adapter.providerName,
+        outcome: totalRedactions > 0 ? 'redacted' : 'allowed',
+        metadata: {
+          redactionCount: totalRedactions,
+          redactedKinds: Array.from(
+            new Set([...sysRedacted.kinds, ...userRedacted.kinds]),
+          ),
+        },
+      });
+    }
+
+    const response = await this.adapter.complete({
+      ...request,
+      systemPrompt: sysRedacted.redactedText,
+      userPrompt: userRedacted.redactedText,
+    });
     const jsonText = this.extractJson(response.content);
     const parsed = schema.safeParse(JSON.parse(jsonText));
     if (!parsed.success) {

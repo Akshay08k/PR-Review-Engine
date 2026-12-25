@@ -10,6 +10,7 @@ import {
 } from '@nestjs/common';
 import { z } from 'zod';
 import { AppError } from '../../infrastructure/errors/app.error';
+import { PublicRoute } from '../../infrastructure/security/security-auth.guard';
 import {
   IngestPullRequestResult,
   PrChangedFileRecord,
@@ -36,6 +37,7 @@ const ingestPrSchema = z.object({
 export class PrIntegrationController {
   constructor(private readonly service: PrIntegrationService) {}
 
+  @PublicRoute()
   @Post('webhooks/github')
   async handleGitHubWebhook(
     @Headers() headers: Record<string, string | string[] | undefined>,

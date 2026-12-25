@@ -1,3 +1,4 @@
+import { redactSecrets } from '../../infrastructure/security/secret-redactor';
 import { isTestFilePath } from '../impact-analysis/impact-ranker';
 import {
   DecisionEvaluationInput,
@@ -81,7 +82,7 @@ export function runDeterministicEvaluation(
               filePath,
               startLine: entry.line,
               endLine: entry.line,
-              snippet: entry.text.trim().slice(0, 120),
+              snippet: redactSecrets(entry.text).redactedText.trim().slice(0, 120),
               explanation: `Hardcoded credential pattern detected at ${filePath}:${entry.line}`,
             },
           ],

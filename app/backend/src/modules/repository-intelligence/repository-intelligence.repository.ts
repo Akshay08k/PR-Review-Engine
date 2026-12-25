@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { DatabaseService } from '../../infrastructure/database/database.service';
 import { GitRevisionInfo } from '../../infrastructure/git/git.service';
+import { DEFAULT_TENANT_ID } from '../../infrastructure/security/security.types';
 import {
   RegisterRepositoryInput,
   RepositoryFileRecord,
@@ -11,6 +12,7 @@ import {
 
 interface RepositoryRow {
   id: string;
+  tenant_id: string;
   name: string;
   root_path: string;
   default_branch: string | null;
@@ -47,17 +49,18 @@ export class RepositoryIntelligenceRepository {
   async registerRepository(
     input: RegisterRepositoryInput,
   ): Promise<RepositoryRecord> {
+    const tenantId = input.tenantId ?? DEFAULT_TENANT_ID;
     const res = await this.database.query<RepositoryRow>(
       `
-      INSERT INTO repositories (name, root_path, default_branch)
-      VALUES ($1, $2, $3)
+      INSERT INTO repositories (tenant_id, name, root_path, default_branch)
+      VALUES ($1, $2, $3, $4)
       ON CONFLICT (root_path) DO UPDATE
         SET name = EXCLUDED.name,
             default_branch = COALESCE(EXCLUDED.default_branch, repositories.default_branch),
             updated_at = NOW()
       RETURNING *
       `,
-      [input.name, input.rootPath, input.defaultBranch ?? null],
+      [tenantId, input.name, input.rootPath, input.defaultBranch ?? null],
     );
     return this.mapRepository(res.rows[0]);
   }
@@ -70,10 +73,15 @@ export class RepositoryIntelligenceRepository {
     return res.rows[0] ? this.mapRepository(res.rows[0]) : null;
   }
 
-  async listRepositories(): Promise<RepositoryRecord[]> {
-    const res = await this.database.query<RepositoryRow>(
-      'SELECT * FROM repositories ORDER BY created_at DESC',
-    );
+  async listRepositories(tenantId?: string): Promise<RepositoryRecord[]> {
+    const res = tenantId
+      ? await this.database.query<RepositoryRow>(
+          'SELECT * FROM repositories WHERE tenant_id = $1 ORDER BY created_at DESC',
+          [tenantId],
+        )
+      : await this.database.query<RepositoryRow>(
+          'SELECT * FROM repositories ORDER BY created_at DESC',
+        );
     return res.rows.map((row) => this.mapRepository(row));
   }
 
@@ -230,6 +238,7 @@ export class RepositoryIntelligenceRepository {
   private mapRepository(row: RepositoryRow): RepositoryRecord {
     return {
       id: row.id,
+      tenantId: row.tenant_id ?? DEFAULT_TENANT_ID,
       name: row.name,
       rootPath: row.root_path,
       defaultBranch: row.default_branch,

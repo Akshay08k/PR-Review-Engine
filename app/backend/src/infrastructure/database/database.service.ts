@@ -6,6 +6,7 @@ import { AppEnv } from '../config/env.schema';
 @Injectable()
 export class DatabaseService implements OnModuleDestroy {
   private readonly pool: Pool;
+  private poolEnded = false;
 
   constructor(private readonly config: ConfigService<AppEnv, true>) {
     const databaseUrl = this.config.get('DATABASE_URL', { infer: true });
@@ -55,6 +56,9 @@ export class DatabaseService implements OnModuleDestroy {
   }
 
   async onModuleDestroy(): Promise<void> {
-    await this.pool.end();
+    if (!this.poolEnded) {
+      this.poolEnded = true;
+      await this.pool.end();
+    }
   }
 }

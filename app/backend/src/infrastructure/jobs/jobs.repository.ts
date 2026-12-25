@@ -167,6 +167,37 @@ export class JobsRepository {
     return res.rows[0] ? this.mapJob(res.rows[0]) : null;
   }
 
+  /**
+   * Recovers jobs stuck in 'running' beyond lockTimeoutSeconds back to 'queued'
+   * (or 'failed' if max_attempts was reached) after an unexpected worker crash.
+   */
+  async requeueStaleJobs(lockTimeoutSeconds = 300): Promise<number> {
+    const res = await this.database.query(
+      `
+      UPDATE review_jobs
+      SET status = CASE
+            WHEN attempts < max_attempts THEN 'queued'
+            ELSE 'failed'
+          END,
+          locked_at = NULL,
+          locked_by = NULL,
+          last_error = jsonb_build_object(
+            'code', 'WORKER_LOCK_TIMEOUT',
+            'message', 'Job lock expired and was recovered',
+            'userMessage', 'We could not complete the PR review right now. Retrying automatically.',
+            'retryable', (attempts < max_attempts),
+            'failedAt', NOW()
+          ),
+          updated_at = NOW()
+      WHERE status = 'running'
+        AND locked_at IS NOT NULL
+        AND locked_at < NOW() - ($1::int * INTERVAL '1 second')
+      `,
+      [Math.max(1, lockTimeoutSeconds)],
+    );
+    return res.rowCount ?? 0;
+  }
+
   private mapJob(row: JobRow): ReviewJobRecord {
     return {
       id: row.id,

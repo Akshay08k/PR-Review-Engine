@@ -4,6 +4,7 @@ import * as path from 'node:path';
 import { AppEnv } from '../../infrastructure/config/env.schema';
 import { AppError } from '../../infrastructure/errors/app.error';
 import { GitService } from '../../infrastructure/git/git.service';
+import { redactSecrets } from '../../infrastructure/security/secret-redactor';
 import { PrChangedFileRecord } from '../pr-integration/git-provider.types';
 import { PrIntegrationRepository } from '../pr-integration/pr-integration.repository';
 import { RepositoryKnowledgeService } from '../repository-intelligence/knowledge/repository-knowledge.service';
@@ -543,7 +544,8 @@ export class ContextEngineService {
         params.commitSha,
         params.filePath,
       );
-      const fullText = buf.toString('utf8');
+      const rawText = buf.toString('utf8');
+      const fullText = redactSecrets(rawText).redactedText;
       const excerpt = fullText.slice(0, 8000);
       const lineCount = fullText.split(/\r?\n/).length;
       const payload: CachedFilePayload = {

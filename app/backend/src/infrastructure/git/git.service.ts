@@ -1,7 +1,14 @@
-import { HttpStatus, Injectable } from '@nestjs/common';
+import { HttpStatus, Injectable, Optional } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
+import { AppEnv } from '../config/env.schema';
 import { AppError } from '../errors/app.error';
+import {
+  assertSafeGitRef,
+  assertSafeRepoRelativePath,
+  assertSafeRepositoryRoot,
+} from '../security/path-sanitizer';
 import { GitFileDiff, parseUnifiedDiff } from './diff-parser';
 
 const execFileAsync = promisify(execFile);
@@ -27,12 +34,17 @@ export interface GitTreeEntry {
  */
 @Injectable()
 export class GitService {
+  constructor(
+    @Optional() private readonly config?: ConfigService<AppEnv, true>,
+  ) {}
+
   /**
    * Checks whether the given directory is inside a valid Git work tree or bare repo.
    */
   async isGitRepository(repoPath: string): Promise<boolean> {
     try {
-      const { stdout } = await this.runGit(repoPath, [
+      const safePath = this.validateRepoPath(repoPath);
+      const { stdout } = await this.runGit(safePath, [
         'rev-parse',
         '--is-inside-work-tree',
       ]);
@@ -65,10 +77,11 @@ export class GitService {
     repoPath: string,
     ref = 'HEAD',
   ): Promise<GitRevisionInfo> {
+    const safeRef = assertSafeGitRef(ref);
     const { stdout: shaBuf } = await this.runGit(repoPath, [
       'rev-parse',
       '--verify',
-      `${ref}^{commit}`,
+      `${safeRef}^{commit}`,
     ]);
     const commitSha = shaBuf.toString('utf8').trim();
 
@@ -117,12 +130,13 @@ export class GitService {
     repoPath: string,
     commitSha: string,
   ): Promise<GitTreeEntry[]> {
+    const safeSha = assertSafeGitRef(commitSha);
     const { stdout } = await this.runGit(repoPath, [
       'ls-tree',
       '-r',
       '-z',
       '-l',
-      commitSha,
+      safeSha,
     ]);
 
     const entries: GitTreeEntry[] = [];
@@ -167,38 +181,51 @@ export class GitService {
     commitSha: string,
     filePath: string,
   ): Promise<Buffer> {
+    const safeSha = assertSafeGitRef(commitSha);
+    const safeFilePath = assertSafeRepoRelativePath(filePath);
     const { stdout } = await this.runGit(repoPath, [
       'cat-file',
       '-p',
-      `${commitSha}:${filePath}`,
+      `${safeSha}:${safeFilePath}`,
     ]);
     return stdout;
   }
 
   /**
-   * Extracts structured unified diffs between baseSha and headSha using two-dot or merge-base diff.
+   * Extracts structured unified diffs between baseSha and headSha using two-dot diff.
    */
   async diffRevisions(
     repoPath: string,
     baseSha: string,
     headSha: string,
   ): Promise<GitFileDiff[]> {
+    const safeBase = assertSafeGitRef(baseSha);
+    const safeHead = assertSafeGitRef(headSha);
     const { stdout } = await this.runGit(repoPath, [
       'diff',
       '--unified=3',
       '--find-renames',
       '--no-color',
-      `${baseSha}..${headSha}`,
+      `${safeBase}..${safeHead}`,
+      '--',
     ]);
     return parseUnifiedDiff(stdout.toString('utf8'));
+  }
+
+  private validateRepoPath(repoPath: string): string {
+    const allowedRoots = this.config?.get('ALLOWED_REPO_ROOTS', {
+      infer: true,
+    });
+    return assertSafeRepositoryRoot(repoPath, allowedRoots);
   }
 
   private async runGit(
     repoPath: string,
     args: string[],
   ): Promise<{ stdout: Buffer; stderr: Buffer }> {
+    const safePath = this.validateRepoPath(repoPath);
     try {
-      return await execFileAsync('git', ['-C', repoPath, ...args], {
+      return await execFileAsync('git', ['-C', safePath, ...args], {
         encoding: 'buffer',
         maxBuffer: MAX_BUFFER_BYTES,
       });

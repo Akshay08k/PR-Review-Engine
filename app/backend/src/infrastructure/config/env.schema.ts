@@ -27,6 +27,12 @@ export const envSchema = z.object({
     .default('false')
     .transform((v) => v === 'true'),
   WORKER_POLL_INTERVAL_MS: z.coerce.number().int().positive().default(3000),
+  SECURITY_AUTH_REQUIRED: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((v) => v === 'true'),
+  ALLOWED_REPO_ROOTS: z.string().optional(),
+  JOB_LOCK_TIMEOUT_SECONDS: z.coerce.number().int().positive().default(300),
 });
 
 export type AppEnv = z.infer<typeof envSchema>;
