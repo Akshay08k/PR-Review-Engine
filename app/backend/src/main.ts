@@ -11,6 +11,7 @@ async function bootstrap(): Promise<void> {
   });
   const logger = app.get(Logger);
   app.useLogger(logger);
+  app.enableCors();
   app.enableShutdownHooks();
 
   const config = app.get(ConfigService<AppEnv, true>);

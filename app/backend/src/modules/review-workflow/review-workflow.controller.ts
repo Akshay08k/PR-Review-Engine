@@ -3,7 +3,17 @@ import { z } from 'zod';
 import { AppError } from '../../infrastructure/errors/app.error';
 import { ReviewJobRecord } from '../../infrastructure/jobs/jobs.types';
 import { ReviewOrchestratorService } from './review-orchestrator.service';
-import { PersistedPrReviewRecord } from './review-workflow.types';
+import {
+  PersistedPrReviewRecord,
+  ReviewFeedbackRecord,
+} from './review-workflow.types';
+
+const feedbackSchema = z.object({
+  findingId: z.string().min(1),
+  action: z.enum(['accepted', 'rejected', 'corrected']),
+  comment: z.string().optional(),
+  reviewer: z.string().min(1).optional(),
+});
 
 const reviewOptionsSchema = z.object({
   includeImpactAnalysis: z.boolean().optional(),
@@ -92,5 +102,32 @@ export class ReviewWorkflowController {
     @Param('repositoryId') repositoryId: string,
   ): Promise<PersistedPrReviewRecord[]> {
     return this.orchestrator.listReviewsForRepository(repositoryId);
+  }
+
+  @Post('pr-revisions/:prRevisionId/feedback')
+  async submitFeedback(
+    @Param('prRevisionId') prRevisionId: string,
+    @Body() body: unknown,
+  ): Promise<ReviewFeedbackRecord> {
+    const parsed = feedbackSchema.safeParse(body);
+    if (!parsed.success) {
+      throw new AppError(
+        'Invalid review feedback payload',
+        'INVALID_PAYLOAD',
+        HttpStatus.BAD_REQUEST,
+        parsed.error.issues,
+      );
+    }
+    return this.orchestrator.submitFeedback({
+      prRevisionId,
+      ...parsed.data,
+    });
+  }
+
+  @Get('pr-revisions/:prRevisionId/feedback')
+  async listFeedback(
+    @Param('prRevisionId') prRevisionId: string,
+  ): Promise<ReviewFeedbackRecord[]> {
+    return this.orchestrator.listFeedback(prRevisionId);
   }
 }

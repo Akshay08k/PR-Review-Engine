@@ -1,0 +1,281 @@
+<section class="dashboard-page">
+  <div class="page-header">
+    <div>
+      <h1>Repository &amp; Pull Request Dashboard</h1>
+      <p class="subtitle">
+        Inspect indexed repositories, freshness revisions, and evidence-backed PR reviews.
+      </p>
+    </div>
+    <div class="header-actions">
+      <button type="button" class="btn btn-secondary" (click)="loadRepositories()">
+        Refresh
+      </button>
+      <button
+        type="button"
+        class="btn btn-primary"
+        (click)="showRegisterForm = !showRegisterForm"
+      >
+        {{ showRegisterForm ? 'Cancel' : '+ Register Repository' }}
+      </button>
+    </div>
+  </div>
+
+  @if (errorMessage) {
+    <div class="alert alert-danger">{{ errorMessage }}</div>
+  }
+
+  @if (showRegisterForm) {
+    <form class="card form-card" (ngSubmit)="registerRepository()">
+      <h3>Register Git Repository</h3>
+      <div class="form-grid">
+        <label>
+          <span>Repository Name</span>
+          <input
+            type="text"
+            name="repoName"
+            [(ngModel)]="newRepo.name"
+            placeholder="e.g. pr-review-engine"
+            required
+          />
+        </label>
+        <label>
+          <span>Local / Cloned Root Path</span>
+          <input
+            type="text"
+            name="rootPath"
+            [(ngModel)]="newRepo.rootPath"
+            placeholder="e.g. /repos/my-service"
+            required
+          />
+        </label>
+        <label>
+          <span>Default Branch</span>
+          <input
+            type="text"
+            name="defaultBranch"
+            [(ngModel)]="newRepo.defaultBranch"
+          />
+        </label>
+      </div>
+      <div class="form-actions">
+        <button type="submit" class="btn btn-primary">Save Repository</button>
+      </div>
+    </form>
+  }
+
+  <div class="dashboard-grid">
+    <aside class="card repo-list-panel">
+      <div class="panel-title">
+        <h2>Repositories</h2>
+        <span class="badge badge-neutral">{{ repositories.length }}</span>
+      </div>
+
+      @if (loadingRepos) {
+        <p class="muted">Loading repositories...</p>
+      } @else if (repositories.length === 0) {
+        <p class="muted">
+          No repositories registered yet. Register a repository to start scanning and reviewing PRs.
+        </p>
+      } @else {
+        <ul class="repo-list">
+          @for (repo of repositories; track repo.id) {
+            <li
+              class="repo-item"
+              [class.selected]="selectedRepo?.id === repo.id"
+              (click)="selectRepository(repo)"
+            >
+              <div class="repo-item-top">
+                <strong>{{ repo.name }}</strong>
+                @if (repo.defaultBranch) {
+                  <span class="badge badge-neutral">{{ repo.defaultBranch }}</span>
+                }
+              </div>
+              <div class="repo-path">{{ repo.rootPath }}</div>
+            </li>
+          }
+        </ul>
+      }
+    </aside>
+
+    <main class="detail-column">
+      @if (!selectedRepo) {
+        <div class="card empty-state">
+          <p class="muted">Select a repository to view indexing status and pull requests.</p>
+        </div>
+      } @else {
+        <div class="card status-card">
+          <div class="status-header">
+            <div>
+              <h2>{{ selectedRepo.name }}</h2>
+              <p class="mono muted">{{ selectedRepo.rootPath }}</p>
+            </div>
+            <div class="header-actions">
+              <button
+                type="button"
+                class="btn btn-secondary"
+                [disabled]="indexingRepoId === selectedRepo.id"
+                (click)="indexHead(selectedRepo)"
+              >
+                {{ indexingRepoId === selectedRepo.id ? 'Indexing...' : 'Index HEAD' }}
+              </button>
+              <button
+                type="button"
+                class="btn btn-primary"
+                (click)="showIngestPrForm = !showIngestPrForm"
+              >
+                {{ showIngestPrForm ? 'Close' : '+ Ingest PR' }}
+              </button>
+            </div>
+          </div>
+
+          <div class="metrics-row">
+            <div class="metric-box">
+              <span class="metric-label">Latest Commit</span>
+              <span class="metric-value mono">
+                {{ latestRevision ? latestRevision.commitSha.slice(0, 10) : 'Not scanned' }}
+              </span>
+            </div>
+            <div class="metric-box">
+              <span class="metric-label">Index Freshness</span>
+              @if (latestRevision?.indexedAt) {
+                <span class="badge badge-success">Indexed</span>
+              } @else if (latestRevision) {
+                <span class="badge badge-warn">Scanned Only</span>
+              } @else {
+                <span class="badge badge-neutral">Not Indexed</span>
+              }
+            </div>
+            <div class="metric-box">
+              <span class="metric-label">Tracked Files</span>
+              <span class="metric-value">{{ latestRevision?.fileCount ?? 0 }}</span>
+            </div>
+            <div class="metric-box">
+              <span class="metric-label">Ingested PRs</span>
+              <span class="metric-value">{{ pullRequests.length }}</span>
+            </div>
+          </div>
+        </div>
+
+        @if (showIngestPrForm) {
+          <form class="card form-card" (ngSubmit)="ingestPr()">
+            <h3>Ingest Pull Request</h3>
+            <div class="form-grid">
+              <label>
+                <span>PR Number</span>
+                <input type="number" name="prNumber" [(ngModel)]="newPr.externalPrNumber" required />
+              </label>
+              <label>
+                <span>Title</span>
+                <input type="text" name="prTitle" [(ngModel)]="newPr.title" required />
+              </label>
+              <label>
+                <span>Author</span>
+                <input type="text" name="prAuthor" [(ngModel)]="newPr.author" required />
+              </label>
+              <label>
+                <span>Base Ref / SHA</span>
+                <input type="text" name="baseRef" [(ngModel)]="newPr.baseRef" required />
+              </label>
+              <label>
+                <span>Head Ref / SHA</span>
+                <input type="text" name="headRef" [(ngModel)]="newPr.headRef" required />
+              </label>
+              <label>
+                <span>Description</span>
+                <input type="text" name="description" [(ngModel)]="newPr.description" />
+              </label>
+            </div>
+            <div class="form-actions">
+              <button type="submit" class="btn btn-primary">Ingest PR Revision</button>
+            </div>
+          </form>
+        }
+
+        <div class="card">
+          <div class="panel-title">
+            <h3>Pull Requests</h3>
+            @if (loadingDetails) {
+              <span class="muted">Refreshing...</span>
+            }
+          </div>
+
+          @if (pullRequests.length === 0) {
+            <p class="muted">
+              No pull requests ingested for this repository yet.
+            </p>
+          } @else {
+            <div class="pr-list">
+              @for (item of pullRequests; track item.pullRequest.id) {
+                <div class="pr-row">
+                  <div class="pr-main">
+                    <div class="pr-title-row">
+                      <span class="pr-num">#{{ item.pullRequest.externalPrNumber }}</span>
+                      <strong>{{ item.pullRequest.title }}</strong>
+                      <span class="badge badge-neutral">{{ item.pullRequest.status }}</span>
+                      @if (item.latestRevision) {
+                        <span class="badge badge-outline">
+                          {{ item.latestRevision.lifecycleState }}
+                        </span>
+                      }
+                    </div>
+                    <div class="pr-meta">
+                      <span>by {{ item.pullRequest.author }}</span>
+                      <span class="mono">
+                        {{ item.pullRequest.sourceBranch }} → {{ item.pullRequest.targetBranch }}
+                      </span>
+                      @if (item.latestRevision) {
+                        <span class="mono">
+                          commit {{ item.latestRevision.headCommitSha.slice(0, 10) }}
+                        </span>
+                        <span>{{ item.latestRevision.changedFileCount }} changed file(s)</span>
+                      }
+                    </div>
+                  </div>
+
+                  @if (item.latestRevision; as rev) {
+                    <div class="pr-actions">
+                      @if (getReview(rev.id); as review) {
+                        <span
+                          class="badge"
+                          [class.badge-success]="review.recommendation === 'approve' || review.recommendation === 'approve_with_comments'"
+                          [class.badge-warn]="review.recommendation === 'needs_review'"
+                          [class.badge-danger]="review.recommendation === 'request_changes'"
+                        >
+                          {{ review.score }}/100 · {{ review.recommendation }}
+                        </span>
+                        <button
+                          type="button"
+                          class="btn btn-primary"
+                          (click)="runOrOpenReview(rev.id)"
+                        >
+                          View Review
+                        </button>
+                        <button
+                          type="button"
+                          class="btn btn-secondary"
+                          [disabled]="runningReviewRevisionId === rev.id"
+                          (click)="reRunReview(rev.id)"
+                        >
+                          Re-run
+                        </button>
+                      } @else {
+                        <button
+                          type="button"
+                          class="btn btn-primary"
+                          [disabled]="runningReviewRevisionId === rev.id"
+                          (click)="runOrOpenReview(rev.id)"
+                        >
+                          {{ runningReviewRevisionId === rev.id ? 'Running...' : 'Run Review' }}
+                        </button>
+                      }
+                    </div>
+                  }
+                </div>
+              }
+            </div>
+          }
+        </div>
+      }
+    </main>
+  </div>
+</section>

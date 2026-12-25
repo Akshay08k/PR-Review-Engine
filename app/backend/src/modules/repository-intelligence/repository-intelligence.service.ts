@@ -7,6 +7,7 @@ import {
   RegisterRepositoryInput,
   RepositoryFileRecord,
   RepositoryRecord,
+  RepositoryRevisionRecord,
   ScanRepositoryResult,
 } from './repository-intelligence.types';
 
@@ -34,6 +35,13 @@ export class RepositoryIntelligenceService {
 
   async listRepositories(): Promise<RepositoryRecord[]> {
     return this.repository.listRepositories();
+  }
+
+  async listRevisions(
+    repositoryId: string,
+  ): Promise<RepositoryRevisionRecord[]> {
+    await this.getRepositoryOrThrow(repositoryId);
+    return this.repository.listRevisionsForRepository(repositoryId);
   }
 
   async getRepositoryOrThrow(id: string): Promise<RepositoryRecord> {

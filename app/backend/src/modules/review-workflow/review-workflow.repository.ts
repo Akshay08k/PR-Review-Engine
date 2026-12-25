@@ -9,8 +9,10 @@ import {
 } from '../decision-engine/decision-engine.types';
 import { ImpactAnalysisReport } from '../impact-analysis/impact-analysis.types';
 import {
+  FeedbackAction,
   PartialFailureRecord,
   PersistedPrReviewRecord,
+  ReviewFeedbackRecord,
   ReviewRunStatus,
 } from './review-workflow.types';
 
@@ -143,6 +145,94 @@ export class ReviewWorkflowRepository {
       [repositoryId, Math.min(Math.max(limit, 1), 200)],
     );
     return res.rows.map((r) => this.mapReview(r));
+  }
+
+  async upsertFeedback(params: {
+    prRevisionId: string;
+    repositoryId: string;
+    findingId: string;
+    action: FeedbackAction;
+    comment?: string;
+    reviewer?: string;
+  }): Promise<ReviewFeedbackRecord> {
+    const res = await this.database.query<{
+      id: string;
+      pr_revision_id: string;
+      repository_id: string;
+      finding_id: string;
+      action: FeedbackAction;
+      comment: string;
+      reviewer: string;
+      created_at: Date;
+      updated_at: Date;
+    }>(
+      `
+      INSERT INTO review_feedback (
+        pr_revision_id, repository_id, finding_id, action, comment, reviewer
+      )
+      VALUES ($1, $2, $3, $4, $5, $6)
+      ON CONFLICT (pr_revision_id, finding_id) DO UPDATE
+        SET action = EXCLUDED.action,
+            comment = EXCLUDED.comment,
+            reviewer = EXCLUDED.reviewer,
+            updated_at = NOW()
+      RETURNING *
+      `,
+      [
+        params.prRevisionId,
+        params.repositoryId,
+        params.findingId,
+        params.action,
+        params.comment ?? '',
+        params.reviewer ?? 'reviewer',
+      ],
+    );
+    const row = res.rows[0];
+    return {
+      id: row.id,
+      prRevisionId: row.pr_revision_id,
+      repositoryId: row.repository_id,
+      findingId: row.finding_id,
+      action: row.action,
+      comment: row.comment,
+      reviewer: row.reviewer,
+      createdAt: new Date(row.created_at),
+      updatedAt: new Date(row.updated_at),
+    };
+  }
+
+  async listFeedbackByRevision(
+    prRevisionId: string,
+  ): Promise<ReviewFeedbackRecord[]> {
+    const res = await this.database.query<{
+      id: string;
+      pr_revision_id: string;
+      repository_id: string;
+      finding_id: string;
+      action: FeedbackAction;
+      comment: string;
+      reviewer: string;
+      created_at: Date;
+      updated_at: Date;
+    }>(
+      `
+      SELECT * FROM review_feedback
+      WHERE pr_revision_id = $1
+      ORDER BY updated_at DESC
+      `,
+      [prRevisionId],
+    );
+    return res.rows.map((row) => ({
+      id: row.id,
+      prRevisionId: row.pr_revision_id,
+      repositoryId: row.repository_id,
+      findingId: row.finding_id,
+      action: row.action,
+      comment: row.comment,
+      reviewer: row.reviewer,
+      createdAt: new Date(row.created_at),
+      updatedAt: new Date(row.updated_at),
+    }));
   }
 
   private mapReview(row: PrReviewRow): PersistedPrReviewRecord {

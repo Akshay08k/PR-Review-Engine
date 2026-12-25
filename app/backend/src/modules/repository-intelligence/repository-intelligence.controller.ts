@@ -24,6 +24,7 @@ import { RepositoryIntelligenceService } from './repository-intelligence.service
 import {
   RepositoryFileRecord,
   RepositoryRecord,
+  RepositoryRevisionRecord,
   ScanRepositoryResult,
 } from './repository-intelligence.types';
 
@@ -61,6 +62,13 @@ export class RepositoryIntelligenceController {
   @Get()
   async list(): Promise<RepositoryRecord[]> {
     return this.service.listRepositories();
+  }
+
+  @Get(':id/revisions')
+  async listRevisions(
+    @Param('id') id: string,
+  ): Promise<RepositoryRevisionRecord[]> {
+    return this.service.listRevisions(id);
   }
 
   @Post(':id/scan')

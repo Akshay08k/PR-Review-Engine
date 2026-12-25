@@ -1,0 +1,28 @@
+<div class="app-shell">
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a routerLink="/" class="brand">
+        <span class="brand-dot"></span>
+        <span>PR Review Engine</span>
+      </a>
+
+      <nav class="nav-links">
+        <a routerLink="/" class="nav-link">Repositories</a>
+      </nav>
+
+      <div class="api-status">
+        @if (apiStatus === 'connected') {
+          <span class="badge badge-success">API Connected</span>
+        } @else if (apiStatus === 'offline') {
+          <span class="badge badge-danger">API Offline</span>
+        } @else {
+          <span class="badge badge-neutral">Checking API...</span>
+        }
+      </div>
+    </div>
+  </header>
+
+  <main class="main-container">
+    <router-outlet />
+  </main>
+</div>

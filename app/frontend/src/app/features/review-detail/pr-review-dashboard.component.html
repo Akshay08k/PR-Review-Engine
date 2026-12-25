@@ -1,0 +1,339 @@
+<section class="review-page">
+  <div class="top-bar">
+    <a routerLink="/" class="back-link">← Back to Repositories</a>
+    <button
+      type="button"
+      class="btn btn-secondary"
+      [disabled]="rerunning || loading"
+      (click)="rerunReview()"
+    >
+      {{ rerunning ? 'Re-running...' : 'Re-run Review' }}
+    </button>
+  </div>
+
+  @if (errorMessage) {
+    <div class="alert alert-danger">{{ errorMessage }}</div>
+  }
+
+  @if (loading) {
+    <div class="card"><p class="muted">Loading PR review...</p></div>
+  } @else if (review) {
+    <header class="card review-header">
+      <div>
+        <div class="title-row">
+          <h1>PR Review Assessment</h1>
+          <span class="badge badge-neutral">{{ review.status }}</span>
+          <span class="badge badge-outline">
+            Context: {{ review.contextQuality }}
+          </span>
+          <span class="badge badge-neutral">
+            {{ review.aiUsed ? 'Deterministic + AI' : 'Deterministic' }}
+          </span>
+        </div>
+        <p class="mono muted">
+          Commit {{ review.headCommitSha }} · Revision {{ review.prRevisionId }}
+        </p>
+      </div>
+
+      <div class="score-panel">
+        <div class="score-circle" [class.score-danger]="review.blockerOverrideApplied || review.score < 60">
+          <span class="score-num">{{ review.score }}</span>
+          <span class="score-denom">/100</span>
+        </div>
+        <div class="rec-block">
+          <span class="rec-label">Recommendation</span>
+          <span
+            class="badge rec-badge"
+            [class.badge-success]="review.recommendation === 'approve' || review.recommendation === 'approve_with_comments'"
+            [class.badge-warn]="review.recommendation === 'needs_review'"
+            [class.badge-danger]="review.recommendation === 'request_changes'"
+          >
+            {{ formatLabel(review.recommendation) }}
+          </span>
+        </div>
+      </div>
+    </header>
+
+    @if (review.blockerOverrideApplied) {
+      <div class="alert alert-danger blocker-banner">
+        <strong>Critical Blocker Override Active:</strong>
+        <span>
+          {{ review.blockers.length }} critical confirmed finding(s) require changes regardless of aggregate score.
+        </span>
+      </div>
+    }
+
+    @if (review.limitations.length > 0 || review.partialFailures.length > 0) {
+      <div class="card limitations-card">
+        <h3>Context Limitations &amp; Partial Failures</h3>
+        @if (review.limitations.length > 0) {
+          <ul>
+            @for (lim of review.limitations; track lim) {
+              <li>{{ lim }}</li>
+            }
+          </ul>
+        }
+        @for (pf of review.partialFailures; track pf.occurredAt) {
+          <div class="partial-item">
+            <strong>{{ pf.stage }} ({{ pf.code }}):</strong> {{ pf.message }}
+          </div>
+        }
+      </div>
+    }
+
+    <div class="summary-and-dimensions">
+      <div class="card">
+        <h2>Change Summary</h2>
+        @if (review.changeSummary.prIntent) {
+          <p class="intent-box">{{ review.changeSummary.prIntent }}</p>
+        }
+        <div class="summary-stats">
+          <div>
+            <span class="stat-label">Changed Files</span>
+            <strong>{{ review.changeSummary.changedFilesCount }}</strong>
+          </div>
+          <div>
+            <span class="stat-label">Affected Components</span>
+            <strong>{{ review.changeSummary.affectedComponents.length }}</strong>
+          </div>
+          <div>
+            <span class="stat-label">Impacted Files</span>
+            <strong>{{ review.changeSummary.impactedFilesCount }}</strong>
+          </div>
+          <div>
+            <span class="stat-label">Impacted Tests</span>
+            <strong>{{ review.changeSummary.impactedTestsCount }}</strong>
+          </div>
+        </div>
+        <div class="chip-group">
+          @for (file of review.changeSummary.changedFiles; track file) {
+            <span class="chip mono">{{ file }}</span>
+          }
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Evaluation Dimensions</h2>
+        <div class="dimensions-grid">
+          @for (dim of review.dimensionAssessments; track dim.dimension) {
+            <div class="dim-item" [class.dim-unevaluated]="dim.status === 'not_evaluated'">
+              <div class="dim-top">
+                <strong>{{ formatLabel(dim.dimension) }}</strong>
+                @if (dim.status === 'evaluated' && dim.score !== null) {
+                  <span class="badge badge-neutral">{{ dim.score }}/100</span>
+                } @else {
+                  <span class="badge badge-outline">Not Evaluated</span>
+                }
+              </div>
+              <p class="dim-rationale">{{ dim.rationale }}</p>
+            </div>
+          }
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="findings-header">
+        <h2>Findings &amp; Evidence ({{ filteredFindings.length }})</h2>
+        <div class="filters">
+          <select [(ngModel)]="classificationFilter" aria-label="Filter by classification">
+            <option value="all">All classifications</option>
+            <option value="confirmed_finding">Confirmed findings</option>
+            <option value="potential_concern">Potential concerns</option>
+            <option value="not_verifiable">Not verifiable</option>
+          </select>
+          <select [(ngModel)]="severityFilter" aria-label="Filter by severity">
+            <option value="all">All severities</option>
+            <option value="critical">Critical</option>
+            <option value="high">High</option>
+            <option value="medium">Medium</option>
+            <option value="low">Low</option>
+            <option value="info">Info</option>
+          </select>
+          <select [(ngModel)]="originFilter" aria-label="Filter by origin">
+            <option value="all">All origins</option>
+            <option value="deterministic">Deterministic</option>
+            <option value="ai_reasoned">AI reasoned</option>
+          </select>
+        </div>
+      </div>
+
+      @if (filteredFindings.length === 0) {
+        <p class="muted">No findings match the selected filters.</p>
+      } @else {
+        <div class="findings-list">
+          @for (finding of filteredFindings; track finding.id) {
+            <article class="finding-card">
+              <div class="finding-top">
+                <div class="finding-badges">
+                  <span
+                    class="badge"
+                    [class.badge-danger]="finding.severity === 'critical' || finding.severity === 'high'"
+                    [class.badge-warn]="finding.severity === 'medium'"
+                    [class.badge-neutral]="finding.severity === 'low' || finding.severity === 'info'"
+                  >
+                    {{ finding.severity }}
+                  </span>
+                  <span class="badge badge-outline">
+                    {{ formatLabel(finding.classification) }}
+                  </span>
+                  <span class="badge badge-neutral">
+                    {{ formatLabel(finding.dimension) }}
+                  </span>
+                  <span class="badge badge-neutral">
+                    {{ finding.origin }} · {{ finding.confidence }} conf.
+                  </span>
+                </div>
+              </div>
+
+              <h3>{{ finding.title }}</h3>
+              <p>{{ finding.description }}</p>
+              <p class="why-text">
+                <strong>Why it matters:</strong> {{ finding.whyItMatters }}
+              </p>
+
+              @if (finding.evidence.length > 0) {
+                <div class="evidence-list">
+                  @for (ev of finding.evidence; track $index) {
+                    <div class="evidence-item">
+                      <div class="evidence-meta">
+                        <span class="badge badge-neutral">{{ ev.sourceType }}</span>
+                        @if (ev.filePath) {
+                          <span class="mono">
+                            {{ ev.filePath }}@if (ev.startLine) {:{{ ev.startLine }}}
+                          </span>
+                        }
+                        @if (ev.checkName) {
+                          <span class="mono">[{{ ev.checkName }}]</span>
+                        }
+                      </div>
+                      <p>{{ ev.explanation }}</p>
+                      @if (ev.snippet) {
+                        <pre class="snippet"><code>{{ ev.snippet }}</code></pre>
+                      }
+                    </div>
+                  }
+                </div>
+              }
+
+              <div class="feedback-bar">
+                <input
+                  type="text"
+                  [ngModel]="draftCommentByFindingId.get(finding.id) ?? ''"
+                  (ngModelChange)="setDraftComment(finding.id, $event)"
+                  placeholder="Optional reviewer note or correction..."
+                />
+                <div class="feedback-buttons">
+                  <button
+                    type="button"
+                    class="btn btn-sm btn-success"
+                    [disabled]="savingFindingId === finding.id"
+                    (click)="submitFeedback(finding, 'accepted')"
+                  >
+                    Accept
+                  </button>
+                  <button
+                    type="button"
+                    class="btn btn-sm btn-danger"
+                    [disabled]="savingFindingId === finding.id"
+                    (click)="submitFeedback(finding, 'rejected')"
+                  >
+                    Reject
+                  </button>
+                  <button
+                    type="button"
+                    class="btn btn-sm btn-secondary"
+                    [disabled]="savingFindingId === finding.id"
+                    (click)="submitFeedback(finding, 'corrected')"
+                  >
+                    Correct
+                  </button>
+                  @if (feedbackByFindingId.get(finding.id); as fb) {
+                    <span class="badge badge-success">
+                      Saved: {{ fb.action }}
+                    </span>
+                  }
+                </div>
+              </div>
+            </article>
+          }
+        </div>
+      }
+    </div>
+
+    @if (review.impactReport; as impact) {
+      <div class="card">
+        <div class="findings-header">
+          <h2>Impact Visualization</h2>
+          <div class="chip-group">
+            @for (comp of impact.affectedComponents; track comp) {
+              <span class="chip">{{ comp }}</span>
+            }
+          </div>
+        </div>
+
+        <div class="impact-lanes">
+          <div class="impact-lane">
+            <h3>Distance 1 — Direct Callers &amp; Dependents ({{ directImpactedItems.length }})</h3>
+            @if (directImpactedItems.length === 0) {
+              <p class="muted">No direct dependents discovered.</p>
+            } @else {
+              @for (item of directImpactedItems; track item.filePath) {
+                <div class="impact-node">
+                  <div class="impact-node-top">
+                    <span class="mono"><strong>{{ item.filePath }}</strong></span>
+                    <span
+                      class="badge"
+                      [class.badge-danger]="item.impactLevel === 'high'"
+                      [class.badge-warn]="item.impactLevel === 'medium'"
+                      [class.badge-neutral]="item.impactLevel === 'low'"
+                    >
+                      {{ item.impactLevel }} ({{ item.impactScore }})
+                    </span>
+                  </div>
+                  <p class="muted">{{ item.explanation }}</p>
+                </div>
+              }
+            }
+          </div>
+
+          <div class="impact-lane">
+            <h3>Distance 2+ — Transitive Impact ({{ transitiveImpactedItems.length }})</h3>
+            @if (transitiveImpactedItems.length === 0) {
+              <p class="muted">No transitive dependents discovered within depth {{ impact.maxDepth }}.</p>
+            } @else {
+              @for (item of transitiveImpactedItems; track item.filePath) {
+                <div class="impact-node">
+                  <div class="impact-node-top">
+                    <span class="mono"><strong>{{ item.filePath }}</strong></span>
+                    <span class="badge badge-outline">
+                      depth {{ item.distance }} · {{ item.impactLevel }} ({{ item.impactScore }})
+                    </span>
+                  </div>
+                  <p class="muted">{{ item.explanation }}</p>
+                </div>
+              }
+            }
+          </div>
+
+          <div class="impact-lane">
+            <h3>Impacted Tests ({{ impact.impactedTests.length }})</h3>
+            @if (impact.impactedTests.length === 0) {
+              <p class="muted">No affected test files identified.</p>
+            } @else {
+              @for (testItem of impact.impactedTests; track testItem.filePath) {
+                <div class="impact-node">
+                  <div class="impact-node-top">
+                    <span class="mono"><strong>{{ testItem.filePath }}</strong></span>
+                    <span class="badge badge-neutral">{{ testItem.component }}</span>
+                  </div>
+                  <p class="muted">{{ testItem.explanation }}</p>
+                </div>
+              }
+            }
+          </div>
+        </div>
+      </div>
+    }
+  }
+</section>

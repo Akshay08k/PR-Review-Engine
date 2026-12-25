@@ -1,0 +1,174 @@
+import { TestBed } from '@angular/core/testing';
+import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
+import { of } from 'rxjs';
+import { PrReviewApiService } from '../../core/pr-review-api.service';
+import { PrReviewDashboardComponent } from './pr-review-dashboard.component';
+
+describe('PrReviewDashboardComponent', () => {
+  const submitSpy = jasmine.createSpy('submitFeedback').and.returnValue(
+    of({
+      id: 'fb-1',
+      prRevisionId: 'pr-rev-1',
+      repositoryId: 'repo-1',
+      findingId: 'f-1',
+      action: 'accepted',
+      comment: 'Valid catch',
+      reviewer: 'reviewer',
+      createdAt: '2026-12-20T00:00:00Z',
+      updatedAt: '2026-12-20T00:00:00Z',
+    }),
+  );
+
+  const mockApi = {
+    getReview: () =>
+      of({
+        id: 'rev-1',
+        reviewJobId: null,
+        prRevisionId: 'pr-rev-1',
+        repositoryId: 'repo-1',
+        headCommitSha: '1234567890abcdef',
+        status: 'completed',
+        contextSessionId: 'sess-1',
+        contextQuality: 'limited',
+        score: 82,
+        recommendation: 'request_changes',
+        blockerOverrideApplied: true,
+        changeSummary: {
+          changedFilesCount: 1,
+          changedFiles: ['src/config.ts'],
+          contextQuality: 'limited',
+          affectedComponents: ['config'],
+          impactedFilesCount: 1,
+          impactedTestsCount: 1,
+          prIntent: 'PR #42: Update config',
+        },
+        impactReport: {
+          repositoryId: 'repo-1',
+          headCommitSha: '1234567890abcdef',
+          maxDepth: 2,
+          changedFiles: ['src/config.ts'],
+          changedSymbols: ['loadConfig'],
+          impactedItems: [
+            {
+              filePath: 'src/app.ts',
+              component: 'app',
+              impactScore: 85,
+              impactLevel: 'high',
+              distance: 1,
+              isTestFile: false,
+              reasons: ['direct_caller'],
+              evidence: [],
+              explanation: 'src/app.ts:4 calls loadConfig',
+            },
+          ],
+          impactedTests: [
+            {
+              filePath: 'test/config.spec.ts',
+              component: 'test',
+              impactScore: 75,
+              impactLevel: 'high',
+              distance: 1,
+              isTestFile: true,
+              reasons: ['affected_test'],
+              evidence: [],
+              explanation: 'test/config.spec.ts matches src/config.ts',
+            },
+          ],
+          affectedComponents: ['app', 'config', 'test'],
+          summary: {
+            changedFilesCount: 1,
+            impactedFilesCount: 1,
+            impactedTestsCount: 1,
+            affectedComponentsCount: 3,
+            highImpactCount: 1,
+            mediumImpactCount: 0,
+            lowImpactCount: 0,
+          },
+        },
+        dimensionAssessments: [
+          {
+            dimension: 'technical_correctness',
+            status: 'evaluated',
+            score: 50,
+            rationale: '1 finding(s) affected this dimension.',
+          },
+          {
+            dimension: 'business_compliance',
+            status: 'not_evaluated',
+            score: null,
+            rationale: 'No linked business requirement.',
+          },
+        ],
+        findings: [
+          {
+            id: 'f-1',
+            dimension: 'technical_correctness',
+            classification: 'confirmed_finding',
+            severity: 'critical',
+            confidence: 'high',
+            title: 'Hardcoded secret',
+            description: 'API key found in diff',
+            whyItMatters: 'Exposes credentials',
+            evidence: [
+              {
+                sourceType: 'pr_diff',
+                filePath: 'src/config.ts',
+                startLine: 2,
+                explanation: 'Hardcoded credential detected',
+              },
+            ],
+            origin: 'deterministic',
+          },
+        ],
+        blockers: [],
+        limitations: ['No linked business requirement supplied.'],
+        partialFailures: [],
+        aiUsed: false,
+        createdAt: '2026-12-20T00:00:00Z',
+        updatedAt: '2026-12-20T00:00:00Z',
+      }),
+    listFeedback: () => of([]),
+    submitFeedback: submitSpy,
+  };
+
+  beforeEach(async () => {
+    submitSpy.calls.reset();
+    await TestBed.configureTestingModule({
+      imports: [PrReviewDashboardComponent],
+      providers: [
+        provideRouter([]),
+        {
+          provide: ActivatedRoute,
+          useValue: {
+            snapshot: { paramMap: convertToParamMap({ prRevisionId: 'pr-rev-1' }) },
+          },
+        },
+        { provide: PrReviewApiService, useValue: mockApi },
+      ],
+    }).compileComponents();
+  });
+
+  it('renders blocker banner, findings, impact lanes, and submits feedback', () => {
+    const fixture = TestBed.createComponent(PrReviewDashboardComponent);
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    const text = el.textContent ?? '';
+
+    expect(text).toContain('Critical Blocker Override Active');
+    expect(text).toContain('Hardcoded secret');
+    expect(text).toContain('src/app.ts');
+    expect(text).toContain('test/config.spec.ts');
+    expect(text).toContain('Not Evaluated');
+
+    const acceptBtn = el.querySelector('.feedback-buttons .btn-success') as HTMLButtonElement;
+    acceptBtn.click();
+    fixture.detectChanges();
+
+    expect(submitSpy).toHaveBeenCalledWith('pr-rev-1', {
+      findingId: 'f-1',
+      action: 'accepted',
+      comment: '',
+    });
+    expect(el.textContent).toContain('Saved: accepted');
+  });
+});

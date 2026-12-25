@@ -11,6 +11,7 @@ import { PrIntegrationModule } from './modules/pr-integration/pr-integration.mod
 import { ContextEngineModule } from './modules/context-engine/context-engine.module';
 import { ImpactAnalysisModule } from './modules/impact-analysis/impact-analysis.module';
 import { DecisionEngineModule } from './modules/decision-engine/decision-engine.module';
+import { FeedbackLearningModule } from './modules/feedback-learning/feedback-learning.module';
 import { ReviewWorkflowModule } from './modules/review-workflow/review-workflow.module';
 import { ReviewWorkerRunner } from './modules/review-workflow/review-worker.runner';
 
@@ -28,6 +29,7 @@ import { ReviewWorkerRunner } from './modules/review-workflow/review-worker.runn
     ContextEngineModule,
     ImpactAnalysisModule,
     DecisionEngineModule,
+    FeedbackLearningModule,
     ReviewWorkflowModule,
   ],
   providers: [ReviewWorkerRunner],

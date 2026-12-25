@@ -45,3 +45,17 @@ export interface ExecuteReviewOptions {
   deterministicChecks?: DeterministicCheckInput[];
   includeImpactAnalysis?: boolean;
 }
+
+export type FeedbackAction = 'accepted' | 'rejected' | 'corrected';
+
+export interface ReviewFeedbackRecord {
+  id: string;
+  prRevisionId: string;
+  repositoryId: string;
+  findingId: string;
+  action: FeedbackAction;
+  comment: string;
+  reviewer: string;
+  createdAt: Date;
+  updatedAt: Date;
+}

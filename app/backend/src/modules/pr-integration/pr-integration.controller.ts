@@ -66,6 +66,13 @@ export class PrIntegrationController {
     return this.service.ingestPullRequest(parsed.data);
   }
 
+  @Get('pull-requests/repository/:repositoryId')
+  async listByRepository(@Param('repositoryId') repositoryId: string): Promise<
+    Array<{ pullRequest: PullRequestRecord; latestRevision: PrRevisionRecord | null }>
+  > {
+    return this.service.listPullRequestsForRepository(repositoryId);
+  }
+
   @Get('pull-requests/:id')
   async getPullRequest(@Param('id') id: string): Promise<{
     pullRequest: PullRequestRecord;

@@ -4,9 +4,9 @@
 
 ## Current Tracking Summary
 
-- **Overall Current Phase:** `Phase 9 — Developer Experience` (`Ready`; `Phase 0`–`Phase 8` are `Verified`)
-- **Current Active Task:** `None started yet` (next: `Phase 9 — Angular application foundation, repository & PR review dashboards, change summaries, findings/evidence presentation, impact visualization, score/recommendation display, and developer feedback controls`)
-- **Last Updated:** `2026-12-18`
+- **Overall Current Phase:** `Phase 11 — Security and Reliability` (`Ready`; `Phase 0`–`Phase 10` are `Verified`)
+- **Current Active Task:** `None started yet` (next: `Phase 11 — Repository access permissions, credential handling, isolated repository processing, safe Git operations, secret redaction, input validation, tenant isolation, auditability, and source-code privacy`)
+- **Last Updated:** `2026-12-25`
 
 ---
 
@@ -73,9 +73,9 @@ This roadmap builds on the confirmed decisions in `AGENTS.md`, `docs/02_PRODUCT_
 | Phase 6 | Impact Analysis | Phase 1, Phase 2, Phase 3, Phase 4 | Verified |
 | Phase 7 | Decision Engine | Phase 0, Phase 5 | Verified |
 | Phase 8 | End-to-End Review Workflow | Phase 1–7 | Verified |
-| Phase 9 | Developer Experience | Phase 0, Phase 4, Phase 8 | Ready |
-| Phase 10 | Feedback and Learning | Phase 7, Phase 8, Phase 9 | Not Started |
-| Phase 11 | Security and Reliability | Phase 0–9 | Not Started |
+| Phase 9 | Developer Experience | Phase 0, Phase 4, Phase 8 | Verified |
+| Phase 10 | Feedback and Learning | Phase 7, Phase 8, Phase 9 | Verified |
+| Phase 11 | Security and Reliability | Phase 0–9 | Ready |
 | Phase 12 | Performance and Scalability | Phase 3, Phase 5, Phase 8, Phase 11 | Not Started |
 | Phase 13 | Release and Deployment | Phase 8, Phase 9, Phase 11, Phase 12 | Not Started |
 
@@ -476,7 +476,7 @@ Build the `Angular` web application so reviewers and teams can inspect repositor
 - UI/UX layout details, authentication flow in UI, and PR provider deep-linking.
 
 ### 9. Status
-`Ready`
+`Verified` (`app/frontend` Angular 19 app, `RepositoryDashboardComponent`, `PrReviewDashboardComponent`, `PrReviewApiService`, `007_review_feedback.sql`, backend list/feedback/CORS additions, `ng build`, Karma/Jasmine 3/3 tests, live Docker Compose `frontend` + `backend-api` + `backend-worker` + `postgres`, `http://localhost:4200` + `/api/health/ready` Nginx proxy, and `jest` 17/17 suites / 33/33 tests against live PostgreSQL all verified)
 
 ---
 
@@ -512,7 +512,7 @@ Capturing accepted/rejected findings and developer corrections, storing review f
 - Which controlled learning/calibration mechanisms provide measurable value without risking unverified rule drift.
 
 ### 9. Status
-`Not Started`
+`Verified` (`008_feedback_learning.sql`, `FeedbackLearningRepository`, `FeedbackLearningService`, `FeedbackLearningController`, controlled calibration integration in `DecisionEngineService`, `ReviewOrchestratorService.submitFeedback` delegation, `tsc --noEmit`, `eslint`, `nest build`, `jest` 19/19 suites / 36/36 tests against live PostgreSQL, and Docker rebuild/health check all verified)
 
 ---
 
@@ -553,7 +553,7 @@ Repository access permissions, secure credential handling, isolated repository p
 - All items under `Security and compliance` in `docs/04_DISCOVERY/OPEN_QUESTIONS.md` (external model data-egress policies, compliance standards, retention/deletion SLAs).
 
 ### 9. Status
-`Not Started`
+`Ready`
 
 ---
 

@@ -192,6 +192,23 @@ describe('Phase 8 — End-to-End Review Workflow (PostgreSQL Jobs + All 4 Engine
       history.some((h) => h.summary.includes('Completed PR #500 review')),
     ).toBe(true);
 
+    // Verify Phase 9 list & feedback persistence endpoints
+    const repoPrs = await prService.listPullRequestsForRepository(repo.id);
+    expect(repoPrs.length).toBeGreaterThanOrEqual(1);
+    const repoRevs = await repoService.listRevisions(repo.id);
+    expect(repoRevs.length).toBeGreaterThanOrEqual(1);
+
+    const savedFeedback = await orchestrator.submitFeedback({
+      prRevisionId: revId1,
+      findingId: persisted.findings[0]?.id ?? 'finding-1',
+      action: 'accepted',
+      comment: 'Confirmed valid observation',
+      reviewer: 'alice',
+    });
+    expect(savedFeedback.action).toBe('accepted');
+    const feedbackList = await orchestrator.listFeedback(revId1);
+    expect(feedbackList).toHaveLength(1);
+
     // 2. Partial failure: Impact Analysis throws -> review completes with status 'partial'
     const pr2 = await prService.ingestPullRequest({
       repositoryId: repo.id,

@@ -212,6 +212,46 @@ export class PrIntegrationRepository {
     return res.rows[0] ? this.mapPullRequest(res.rows[0]) : null;
   }
 
+  async listPullRequestsByRepository(
+    repositoryId: string,
+    limit = 50,
+  ): Promise<
+    Array<{ pullRequest: PullRequestRecord; latestRevision: PrRevisionRecord | null }>
+  > {
+    const prsRes = await this.database.query<PullRequestRow>(
+      `
+      SELECT * FROM pull_requests
+      WHERE repository_id = $1
+      ORDER BY updated_at DESC
+      LIMIT $2
+      `,
+      [repositoryId, Math.min(Math.max(limit, 1), 100)],
+    );
+
+    const results: Array<{
+      pullRequest: PullRequestRecord;
+      latestRevision: PrRevisionRecord | null;
+    }> = [];
+
+    for (const row of prsRes.rows) {
+      const revRes = await this.database.query<PrRevisionRow>(
+        `
+        SELECT * FROM pr_revisions
+        WHERE pull_request_id = $1
+        ORDER BY created_at DESC
+        LIMIT 1
+        `,
+        [row.id],
+      );
+      results.push({
+        pullRequest: this.mapPullRequest(row),
+        latestRevision: revRes.rows[0] ? this.mapRevision(revRes.rows[0]) : null,
+      });
+    }
+
+    return results;
+  }
+
   async listRevisionsForPullRequest(
     pullRequestId: string,
   ): Promise<PrRevisionRecord[]> {

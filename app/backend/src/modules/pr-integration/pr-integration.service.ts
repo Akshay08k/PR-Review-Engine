@@ -177,6 +177,13 @@ export class PrIntegrationService {
     return { pullRequest, revisions };
   }
 
+  async listPullRequestsForRepository(repositoryId: string): Promise<
+    Array<{ pullRequest: PullRequestRecord; latestRevision: PrRevisionRecord | null }>
+  > {
+    await this.repoService.getRepositoryOrThrow(repositoryId);
+    return this.prRepo.listPullRequestsByRepository(repositoryId);
+  }
+
   async getChangedFiles(revisionId: string): Promise<PrChangedFileRecord[]> {
     const revision = await this.prRepo.findRevisionById(revisionId);
     if (!revision) {

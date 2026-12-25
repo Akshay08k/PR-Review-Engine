@@ -5,6 +5,7 @@ import { ReviewJobError, ReviewJobRecord } from '../../infrastructure/jobs/jobs.
 import { ContextEngineService } from '../context-engine/context-engine.service';
 import { DeterministicCheckInput } from '../decision-engine/decision-engine.types';
 import { DecisionEngineService } from '../decision-engine/decision-engine.service';
+import { FeedbackLearningService } from '../feedback-learning/feedback-learning.service';
 import { ImpactAnalysisReport } from '../impact-analysis/impact-analysis.types';
 import { ImpactAnalysisService } from '../impact-analysis/impact-analysis.service';
 import { PrIntegrationRepository } from '../pr-integration/pr-integration.repository';
@@ -12,8 +13,10 @@ import { RepositoryKnowledgeService } from '../repository-intelligence/knowledge
 import { ReviewWorkflowRepository } from './review-workflow.repository';
 import {
   ExecuteReviewOptions,
+  FeedbackAction,
   PartialFailureRecord,
   PersistedPrReviewRecord,
+  ReviewFeedbackRecord,
 } from './review-workflow.types';
 
 const GRACEFUL_JOB_FAILURE_MESSAGE =
@@ -29,6 +32,7 @@ export class ReviewOrchestratorService {
     private readonly decisionEngine: DecisionEngineService,
     private readonly jobsRepo: JobsRepository,
     private readonly reviewRepo: ReviewWorkflowRepository,
+    private readonly feedbackLearning: FeedbackLearningService,
   ) {}
 
   /**
@@ -253,6 +257,20 @@ export class ReviewOrchestratorService {
     repositoryId: string,
   ): Promise<PersistedPrReviewRecord[]> {
     return this.reviewRepo.listByRepository(repositoryId);
+  }
+
+  async submitFeedback(params: {
+    prRevisionId: string;
+    findingId: string;
+    action: FeedbackAction;
+    comment?: string;
+    reviewer?: string;
+  }): Promise<ReviewFeedbackRecord> {
+    return this.feedbackLearning.recordFeedback(params);
+  }
+
+  async listFeedback(prRevisionId: string): Promise<ReviewFeedbackRecord[]> {
+    return this.feedbackLearning.listFeedbackForRevision(prRevisionId);
   }
 
   private classifyJobError(err: unknown): ReviewJobError {

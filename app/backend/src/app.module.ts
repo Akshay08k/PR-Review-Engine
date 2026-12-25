@@ -12,6 +12,7 @@ import { PrIntegrationModule } from './modules/pr-integration/pr-integration.mod
 import { ContextEngineModule } from './modules/context-engine/context-engine.module';
 import { ImpactAnalysisModule } from './modules/impact-analysis/impact-analysis.module';
 import { DecisionEngineModule } from './modules/decision-engine/decision-engine.module';
+import { FeedbackLearningModule } from './modules/feedback-learning/feedback-learning.module';
 import { ReviewWorkflowModule } from './modules/review-workflow/review-workflow.module';
 
 @Module({
@@ -29,6 +30,7 @@ import { ReviewWorkflowModule } from './modules/review-workflow/review-workflow.
     ContextEngineModule,
     ImpactAnalysisModule,
     DecisionEngineModule,
+    FeedbackLearningModule,
     ReviewWorkflowModule,
   ],
 })

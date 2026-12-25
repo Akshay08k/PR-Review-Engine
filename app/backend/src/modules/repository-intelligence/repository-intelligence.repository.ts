@@ -77,6 +77,22 @@ export class RepositoryIntelligenceRepository {
     return res.rows.map((row) => this.mapRepository(row));
   }
 
+  async listRevisionsForRepository(
+    repositoryId: string,
+    limit = 20,
+  ): Promise<RepositoryRevisionRecord[]> {
+    const res = await this.database.query<RevisionRow>(
+      `
+      SELECT * FROM repository_revisions
+      WHERE repository_id = $1
+      ORDER BY scanned_at DESC
+      LIMIT $2
+      `,
+      [repositoryId, Math.min(Math.max(limit, 1), 100)],
+    );
+    return res.rows.map((row) => this.mapRevision(row));
+  }
+
   async findRevision(
     repositoryId: string,
     commitSha: string,

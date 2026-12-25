@@ -1,0 +1,199 @@
+export interface RepositoryRecord {
+  id: string;
+  name: string;
+  rootPath: string;
+  defaultBranch: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface RepositoryRevisionRecord {
+  id: string;
+  repositoryId: string;
+  commitSha: string;
+  branchName: string | null;
+  commitMessage: string | null;
+  committedAt: string | null;
+  scannedAt: string;
+  indexedAt?: string | null;
+  fileCount: number;
+}
+
+export interface PullRequestRecord {
+  id: string;
+  repositoryId: string;
+  provider: 'github' | 'local';
+  externalPrNumber: number;
+  title: string;
+  description: string;
+  author: string;
+  sourceBranch: string;
+  targetBranch: string;
+  status: 'open' | 'closed' | 'merged';
+  latestHeadSha: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface PrRevisionRecord {
+  id: string;
+  pullRequestId: string;
+  baseCommitSha: string;
+  headCommitSha: string;
+  lifecycleState: 'active' | 'superseded' | 'closed';
+  changedFileCount: number;
+  createdAt: string;
+}
+
+export interface PullRequestWithLatestRevision {
+  pullRequest: PullRequestRecord;
+  latestRevision: PrRevisionRecord | null;
+}
+
+export type EvaluationDimension =
+  | 'technical_correctness'
+  | 'logic_behavior'
+  | 'code_quality'
+  | 'test_confidence'
+  | 'business_compliance'
+  | 'change_risk';
+
+export type FindingClassification =
+  | 'confirmed_finding'
+  | 'potential_concern'
+  | 'not_verifiable';
+
+export type FindingSeverity = 'critical' | 'high' | 'medium' | 'low' | 'info';
+
+export type ReviewRecommendation =
+  | 'approve'
+  | 'approve_with_comments'
+  | 'needs_review'
+  | 'request_changes';
+
+export interface FindingEvidence {
+  sourceType: string;
+  filePath?: string;
+  startLine?: number;
+  endLine?: number;
+  snippet?: string;
+  checkName?: string;
+  explanation: string;
+}
+
+export interface ReviewFinding {
+  id: string;
+  dimension: EvaluationDimension;
+  classification: FindingClassification;
+  severity: FindingSeverity;
+  confidence: 'high' | 'medium' | 'low';
+  title: string;
+  description: string;
+  whyItMatters: string;
+  evidence: FindingEvidence[];
+  origin: 'deterministic' | 'ai_reasoned';
+}
+
+export interface DimensionAssessment {
+  dimension: EvaluationDimension;
+  status: 'evaluated' | 'not_evaluated';
+  score: number | null;
+  rationale: string;
+}
+
+export interface ImpactEvidence {
+  sourceFilePath: string;
+  targetFilePath: string;
+  line: number;
+  relationship: 'symbol_call' | 'semantic_reference' | 'import' | 'test_match';
+  symbolOrSource: string;
+  explanation: string;
+}
+
+export interface ImpactedItem {
+  filePath: string;
+  component: string;
+  impactScore: number;
+  impactLevel: 'high' | 'medium' | 'low';
+  distance: number;
+  isTestFile: boolean;
+  reasons: string[];
+  evidence: ImpactEvidence[];
+  explanation: string;
+}
+
+export interface ImpactAnalysisReport {
+  prRevisionId?: string;
+  repositoryId: string;
+  headCommitSha: string;
+  maxDepth: number;
+  changedFiles: string[];
+  changedSymbols: string[];
+  impactedItems: ImpactedItem[];
+  impactedTests: ImpactedItem[];
+  affectedComponents: string[];
+  summary: {
+    changedFilesCount: number;
+    impactedFilesCount: number;
+    impactedTestsCount: number;
+    affectedComponentsCount: number;
+    highImpactCount: number;
+    mediumImpactCount: number;
+    lowImpactCount: number;
+  };
+}
+
+export interface ChangeSummary {
+  changedFilesCount: number;
+  changedFiles: string[];
+  contextQuality: 'rich' | 'limited' | 'minimal';
+  affectedComponents: string[];
+  impactedFilesCount: number;
+  impactedTestsCount: number;
+  prIntent?: string;
+}
+
+export interface PartialFailureRecord {
+  stage: 'impact_analysis' | 'ai_reasoning';
+  code: string;
+  message: string;
+  occurredAt: string;
+}
+
+export interface PersistedPrReviewRecord {
+  id: string;
+  reviewJobId: string | null;
+  prRevisionId: string;
+  repositoryId: string;
+  headCommitSha: string;
+  status: 'completed' | 'partial' | 'failed';
+  contextSessionId: string | null;
+  contextQuality: 'rich' | 'limited' | 'minimal';
+  score: number;
+  recommendation: ReviewRecommendation;
+  blockerOverrideApplied: boolean;
+  changeSummary: ChangeSummary;
+  impactReport: ImpactAnalysisReport | null;
+  dimensionAssessments: DimensionAssessment[];
+  findings: ReviewFinding[];
+  blockers: ReviewFinding[];
+  limitations: string[];
+  partialFailures: PartialFailureRecord[];
+  aiUsed: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type FeedbackAction = 'accepted' | 'rejected' | 'corrected';
+
+export interface ReviewFeedbackRecord {
+  id: string;
+  prRevisionId: string;
+  repositoryId: string;
+  findingId: string;
+  action: FeedbackAction;
+  comment: string;
+  reviewer: string;
+  createdAt: string;
+  updatedAt: string;
+}

@@ -6,10 +6,10 @@
 
 **Stage:** Iterative module-by-module implementation  
 **Development workflow:** `Plan → Implement → Test → Observe → Evaluate → Refine → Verify → Integrate` (see `docs/DEVELOPMENT_ROADMAP.md`)  
-**Current development phase:** `Phase 9 — Developer Experience` (`Ready`; `Phase 0`–`Phase 8` are `Verified`)  
-**Current active task:** `None started yet` (next: `Phase 9 — Angular application foundation, repository & PR review dashboards, findings/evidence presentation, impact visualization, and developer feedback UI`)  
-**Implementation status:** Phase 0–8 verified end-to-end (all 4 engines + durable PostgreSQL job queue & review persistence running in Docker); ready to begin Phase 9 (`Developer Experience`)  
-**Last updated:** 2026-12-18
+**Current development phase:** `Phase 11 — Security and Reliability` (`Ready`; `Phase 0`–`Phase 10` are `Verified`)  
+**Current active task:** `None started yet` (next: `Phase 11 — Repository access permissions, secret redaction, input validation, tenant isolation, safe Git isolation, and auditability`)  
+**Implementation status:** Phase 0–10 verified end-to-end; ready to begin Phase 11 (`Security and Reliability`)  
+**Last updated:** 2026-12-25
 
 ---
 
@@ -93,6 +93,38 @@
 ---
 
 ## Update log
+
+### 2026-12-25 — Phase 10 Feedback and Learning Verified
+
+- **Discussed / Worked on:** Implemented Phase 10 (`008_feedback_learning.sql`, `FeedbackLearningRepository`, `FeedbackLearningService`, `FeedbackLearningController`, controlled calibration integration in `DecisionEngineService`, and `ContextHistory` feedback linking).
+- **Implemented / Verified:**
+  - `tsc --noEmit`, `eslint` (0 errors, 0 warnings), `nest build`, and `jest` (19 suites, 36/36 tests passing against live PostgreSQL).
+  - Verified protected safety-rule enforcement (`det-secret`, `det-check:*` cannot be suppressed) in [feedback-learning.spec.ts](app/backend/test/feedback-learning.spec.ts).
+  - Verified historical feedback analytics, controlled calibration recommendation/application, preservation of critical blockers, and reversible calibration toggling in [feedback-learning.integration.spec.ts](app/backend/test/feedback-learning.integration.spec.ts).
+  - Rebuilt Docker `backend-api` & `backend-worker` and verified `/api/health/ready`.
+  - Marked `Phase 10 — Feedback and Learning` as `Verified` and `Phase 11 — Security and Reliability` as `Ready`.
+- **Next:** Begin `Phase 11 — Security and Reliability`.
+
+### 2026-12-25 — Phase 9 Developer Experience Verified
+
+- **Discussed / Worked on:** Ran live Docker Compose verification for `Phase 9 — Developer Experience` (`postgres`, `backend-api`, `backend-worker`, `frontend`).
+- **Implemented / Verified:**
+  - `docker compose up -d --build` built and started `pr-review-postgres`, `pr-review-api`, `pr-review-worker`, and `pr-review-frontend`.
+  - Applied `007_review_feedback.sql` via `migrate.js` against live PostgreSQL.
+  - Verified `http://localhost:4200` (HTTP `200`) and Nginx `/api/` proxy (`http://localhost:4200/api/health/ready` → `{"status":"ok","service":"pr-review-engine-api","database":"connected"}`).
+  - Re-ran backend `jest` against live PostgreSQL (`17/17` suites, `33/33` tests passing, including Phase 9 list & feedback persistence checks) alongside Angular Karma/Jasmine (`3/3` passing).
+  - Marked `Phase 9 — Developer Experience` as `Verified` and `Phase 10 — Feedback and Learning` as `Ready`.
+- **Next:** Begin `Phase 10 — Feedback and Learning`.
+
+### 2026-12-25 — Phase 9 Developer Experience implemented (live Docker/DB verification pending)
+
+- **Discussed / Worked on:** Implemented Phase 9 (`app/frontend/` Angular 19 app with `RepositoryDashboardComponent`, `PrReviewDashboardComponent`, `PrReviewApiService`, `proxy.conf.json`, `nginx.conf`, `Dockerfile`, `docker-compose.yml` `frontend` service, plus backend CORS, `GET /repositories/:id/revisions`, `GET /pull-requests/repository/:repositoryId`, and `007_review_feedback.sql` feedback endpoints).
+- **Implemented / Verified:**
+  - Backend `tsc --noEmit`, `eslint`, and `nest build` passed. (`localhost:5432` was unreachable because Docker Desktop is not running, so live DB integration assertions were skipped by `dbAvailable` guard.)
+  - Angular `ng build` succeeded and Karma/Jasmine `ChromeHeadless` unit tests passed (`3/3`: `AppComponent`, `RepositoryDashboardComponent`, `PrReviewDashboardComponent`).
+  - `docker compose config -q` passed.
+  - Marked `Phase 9 — Developer Experience` as `Testing` until Docker Desktop is started for live `007` migration + Docker stack verification.
+- **Next:** Start Docker Desktop, run `docker compose up -d --build`, run `migrate.js`, re-run backend integration tests against live PostgreSQL, and verify `http://localhost:4200`.
 
 ### 2026-12-18 — Phase 8 End-to-End Review Workflow Verified
 

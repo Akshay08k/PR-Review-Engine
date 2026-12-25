@@ -1,8 +1,13 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Optional } from '@nestjs/common';
 import { z } from 'zod';
 import { AiService } from '../../infrastructure/ai/ai.service';
 import { ContextEngineService } from '../context-engine/context-engine.service';
 import { PreparedContextBundle } from '../context-engine/context-engine.types';
+import {
+  extractRuleKey,
+  FeedbackLearningService,
+} from '../feedback-learning/feedback-learning.service';
+import { CalibrationRuleRecord } from '../feedback-learning/feedback-learning.types';
 import { ImpactAnalysisService } from '../impact-analysis/impact-analysis.service';
 import {
   ChangeSummary,
@@ -46,6 +51,7 @@ export class DecisionEngineService {
     private readonly ai: AiService,
     private readonly contextEngine: ContextEngineService,
     private readonly impactAnalysis: ImpactAnalysisService,
+    @Optional() private readonly feedbackLearning?: FeedbackLearningService,
   ) {}
 
   /**
@@ -66,8 +72,19 @@ export class DecisionEngineService {
       ...aiFindings,
     ]);
 
+    const activeCalibrations = this.feedbackLearning
+      ? await this.feedbackLearning.listActiveCalibrations(
+          input.contextBundle.repositoryId,
+        )
+      : [];
+
+    const { calibratedFindings, calibrationNotes } = this.applyCalibrations(
+      mergedFindings,
+      activeCalibrations,
+    );
+
     const scored = scoreDecisionEvaluation({
-      findings: mergedFindings,
+      findings: calibratedFindings,
       contextBundle: input.contextBundle,
       impactReport: input.impactReport,
       config: scoringConfig,
@@ -80,13 +97,13 @@ export class DecisionEngineService {
       repositoryId: input.contextBundle.repositoryId,
       headCommitSha: input.contextBundle.headCommitSha,
       changeSummary,
-      findings: mergedFindings,
+      findings: calibratedFindings,
       dimensionAssessments: scored.dimensionAssessments,
       score: scored.score,
       recommendation: scored.recommendation,
       blockerOverrideApplied: scored.blockerOverrideApplied,
       blockers: scored.blockers,
-      limitations: input.contextBundle.limitations,
+      limitations: [...input.contextBundle.limitations, ...calibrationNotes],
       contextQuality: input.contextBundle.contextQuality,
       aiUsed,
       evaluatedAt: new Date().toISOString(),
@@ -221,5 +238,64 @@ export class DecisionEngineService {
       }
     }
     return result;
+  }
+
+  private applyCalibrations(
+    findings: ReviewFinding[],
+    rules: CalibrationRuleRecord[],
+  ): { calibratedFindings: ReviewFinding[]; calibrationNotes: string[] } {
+    if (rules.length === 0) {
+      return { calibratedFindings: findings, calibrationNotes: [] };
+    }
+
+    const ruleByKey = new Map(rules.map((r) => [r.ruleKey, r]));
+    const calibratedFindings: ReviewFinding[] = [];
+    let suppressedCount = 0;
+    const appliedRuleKeys = new Set<string>();
+
+    for (const finding of findings) {
+      // Never suppress or downgrade critical confirmed blockers or not_verifiable items
+      if (
+        finding.classification === 'not_verifiable' ||
+        (finding.classification === 'confirmed_finding' &&
+          finding.severity === 'critical')
+      ) {
+        calibratedFindings.push(finding);
+        continue;
+      }
+
+      const key = extractRuleKey(finding.id);
+      const rule = ruleByKey.get(key);
+      if (!rule) {
+        calibratedFindings.push(finding);
+        continue;
+      }
+
+      appliedRuleKeys.add(key);
+      if (rule.action === 'suppress') {
+        suppressedCount += 1;
+        continue;
+      }
+
+      const downgradedSeverity =
+        finding.severity === 'high'
+          ? 'medium'
+          : finding.severity === 'medium'
+            ? 'low'
+            : finding.severity;
+      calibratedFindings.push({
+        ...finding,
+        severity: downgradedSeverity,
+      });
+    }
+
+    const calibrationNotes: string[] = [];
+    if (appliedRuleKeys.size > 0) {
+      calibrationNotes.push(
+        `Applied repository calibration rule(s): ${Array.from(appliedRuleKeys).join(', ')} (suppressed ${suppressedCount}).`,
+      );
+    }
+
+    return { calibratedFindings, calibrationNotes };
   }
 }
