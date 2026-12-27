@@ -7,6 +7,7 @@ import {
 } from '../feedback-learning/feedback-learning.service';
 import { CalibrationRuleRecord } from '../feedback-learning/feedback-learning.types';
 import { ImpactAnalysisService } from '../impact-analysis/impact-analysis.service';
+import { PrIntegrationRepository } from '../pr-integration/pr-integration.repository';
 import { BehavioralReasoningService } from './behavioral-reasoning.service';
 import { ChangeUnderstandingService } from './change-understanding.service';
 import {
@@ -16,12 +17,14 @@ import {
   DecisionPartialFailure,
   DeterministicCheckInput,
   EvaluationCoverage,
+  EvidenceCalibrationMetrics,
   FindingConfidence,
   FindingSeverity,
   PrDecisionReport,
   ReviewFinding,
   ScoringConfig,
 } from './decision-engine.types';
+import { FindingEvidenceVerifier } from './finding-evidence-verifier.service';
 import { runDeterministicEvaluation } from './deterministic-evaluator';
 import { scoreDecisionEvaluation } from './scoring-model';
 
@@ -48,6 +51,8 @@ export class DecisionEngineService {
     @Optional() private readonly feedbackLearning?: FeedbackLearningService,
     @Optional() private readonly changeUnderstanding?: ChangeUnderstandingService,
     @Optional() private readonly behavioralReasoning?: BehavioralReasoningService,
+    @Optional() private readonly evidenceVerifier?: FindingEvidenceVerifier,
+    @Optional() private readonly prRepo?: PrIntegrationRepository,
   ) {}
 
   /**
@@ -96,9 +101,16 @@ export class DecisionEngineService {
 
     const aiUsed = understandingRes.aiUsed || findingsRes.aiUsed;
 
+    const verifierSvc = this.evidenceVerifier ?? new FindingEvidenceVerifier();
+    const verificationRes = await verifierSvc.verifyFindings({
+      findings: findingsRes.aiFindings,
+      contextBundle: input.contextBundle,
+      baseCommitSha: input.baseCommitSha,
+    });
+
     const mergedFindings = this.semanticDeduplicateFindings([
       ...deterministicFindings,
-      ...findingsRes.aiFindings,
+      ...verificationRes.findings,
     ]);
 
     const activeCalibrations = this.feedbackLearning
@@ -125,6 +137,7 @@ export class DecisionEngineService {
       input,
       scored.evaluationCoverage,
       understandingRes.understanding,
+      verificationRes.metrics,
     );
     const partialFailures: DecisionPartialFailure[] = [];
     if (understandingRes.partialFailure) {
@@ -132,7 +145,11 @@ export class DecisionEngineService {
     }
     partialFailures.push(...findingsRes.aiFailures);
 
-    const limitations = [...input.contextBundle.limitations, ...calibrationNotes];
+    const limitations = [
+      ...input.contextBundle.limitations,
+      ...calibrationNotes,
+      ...verificationRes.verificationLimitations,
+    ];
     if (understandingRes.limitation) {
       limitations.push(understandingRes.limitation);
     }
@@ -159,6 +176,7 @@ export class DecisionEngineService {
       contextQuality: input.contextBundle.contextQuality,
       aiUsed,
       evaluationCoverage: scored.evaluationCoverage,
+      evidenceCalibration: verificationRes.metrics,
       evaluatedAt: new Date().toISOString(),
     };
   }
@@ -177,6 +195,10 @@ export class DecisionEngineService {
     const contextBundle =
       await this.contextEngine.prepareContextForPrRevision(prRevisionId);
 
+    const revision = this.prRepo
+      ? await this.prRepo.findRevisionById(prRevisionId)
+      : null;
+
     const includeImpact = options?.includeImpactAnalysis ?? true;
     const impactReport = includeImpact
       ? await this.impactAnalysis.analyzePrRevision(prRevisionId)
@@ -186,6 +208,7 @@ export class DecisionEngineService {
       {
         contextBundle,
         impactReport,
+        baseCommitSha: revision?.baseCommitSha,
         deterministicChecks: options?.deterministicChecks,
       },
       options?.scoringConfig,
@@ -252,6 +275,7 @@ export class DecisionEngineService {
     input: DecisionEvaluationInput,
     evaluationCoverage: EvaluationCoverage,
     aiUnderstanding?: AiChangeUnderstanding,
+    evidenceCalibration?: EvidenceCalibrationMetrics,
   ): ChangeSummary {
     const changedFiles = Array.from(
       new Set(
@@ -277,6 +301,7 @@ export class DecisionEngineService {
       impactedTestsCount: input.impactReport?.summary.impactedTestsCount ?? 0,
       evaluationCoverage,
       ...(aiUnderstanding ? { aiUnderstanding } : {}),
+      ...(evidenceCalibration ? { evidenceCalibration } : {}),
       ...(prMeta ? { prIntent: prMeta.content } : {}),
     };
   }

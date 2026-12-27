@@ -8,8 +8,12 @@ import { AppModule } from '../src/app.module';
 import { DatabaseService } from '../src/infrastructure/database/database.service';
 import { MigrationService } from '../src/infrastructure/database/migration.service';
 import { DecisionEngineService } from '../src/modules/decision-engine/decision-engine.service';
+import { FindingEvidenceVerifier } from '../src/modules/decision-engine/finding-evidence-verifier.service';
+import { ReviewFinding } from '../src/modules/decision-engine/decision-engine.types';
 import { PrIntegrationService } from '../src/modules/pr-integration/pr-integration.service';
+import { RepositoryKnowledgeService } from '../src/modules/repository-intelligence/knowledge/repository-knowledge.service';
 import { RepositoryIntelligenceService } from '../src/modules/repository-intelligence/repository-intelligence.service';
+import { ReviewWorkflowRepository } from '../src/modules/review-workflow/review-workflow.repository';
 
 const execFileAsync = promisify(execFile);
 
@@ -175,6 +179,157 @@ describe('Phase 7 — Decision Engine Integration (Context + Impact + Decision)'
         classification: 'confirmed_finding',
         severity: 'critical',
       }),
+    ]);
+
+    // A5 Adversarial Verification Integration Check against real Git repo + PostgreSQL knowledge index + pr_reviews
+    const knowledge = moduleRef.get(RepositoryKnowledgeService);
+    const verifier = moduleRef.get(FindingEvidenceVerifier);
+    const reviewRepo = moduleRef.get(ReviewWorkflowRepository);
+    await knowledge.indexRevision(repo.id, headSha);
+
+    const adversarialCandidates: ReviewFinding[] = [
+      {
+        id: 'adv-line',
+        dimension: 'logic_behavior',
+        classification: 'potential_concern',
+        severity: 'critical',
+        confidence: 'high',
+        title: 'Adversarial out-of-bounds line finding',
+        description: 'Claims line 500 fails.',
+        whyItMatters: 'Fake line.',
+        evidence: [
+          {
+            sourceType: 'ai_impl_security_data',
+            filePath: 'src/billing.ts',
+            startLine: 500,
+            explanation: 'Nonexistent line',
+          },
+        ],
+        origin: 'ai_reasoned',
+      },
+      {
+        id: 'adv-snippet',
+        dimension: 'technical_correctness',
+        classification: 'potential_concern',
+        severity: 'high',
+        confidence: 'high',
+        title: 'Adversarial fabricated snippet finding',
+        description: 'Claims eval() call.',
+        whyItMatters: 'Fake snippet.',
+        evidence: [
+          {
+            sourceType: 'ai_impl_security_data',
+            filePath: 'src/billing.ts',
+            startLine: 2,
+            snippet: 'eval(userInput);',
+            explanation: 'Fake snippet',
+          },
+        ],
+        origin: 'ai_reasoned',
+      },
+      {
+        id: 'adv-symbol',
+        dimension: 'logic_behavior',
+        classification: 'potential_concern',
+        severity: 'high',
+        confidence: 'high',
+        title: 'Adversarial nonexistent symbol finding',
+        description: 'Claims applyDiscount throws.',
+        whyItMatters: 'Fake symbol.',
+        evidence: [
+          {
+            sourceType: 'ai_impl_security_data',
+            filePath: 'src/billing.ts',
+            startLine: 3,
+            symbolName: 'applyDiscount',
+            explanation: 'Fake symbol',
+          },
+        ],
+        origin: 'ai_reasoned',
+      },
+      {
+        id: 'real-critical',
+        dimension: 'logic_behavior',
+        classification: 'potential_concern',
+        severity: 'critical',
+        confidence: 'high',
+        title: 'Verified unrounded tax multiplication risk',
+        description: 'Floating point multiplication may produce precision drift.',
+        whyItMatters: 'Billing rounding issue.',
+        evidence: [
+          {
+            sourceType: 'ai_impl_security_data',
+            filePath: 'src/billing.ts',
+            startLine: 3,
+            snippet: 'return x * 1.1;',
+            symbolName: 'total',
+            explanation: 'Verified directly in total()',
+          },
+        ],
+        origin: 'ai_reasoned',
+      },
+    ];
+
+    const verified = await verifier.verifyFindings({
+      findings: adversarialCandidates,
+      contextBundle: {
+        sessionId: 'sess-int-a5',
+        prRevisionId: pr.revision.id,
+        repositoryId: repo.id,
+        headCommitSha: headSha,
+        contextQuality: 'limited',
+        limitations: [],
+        items: [],
+        checkpoints: [],
+        stats: {
+          totalTokens: 0,
+          tokenBudget: 24000,
+          droppedItemsCount: 0,
+          batchCount: 0,
+          cacheHits: 0,
+          cacheMisses: 0,
+        },
+      },
+      baseCommitSha: baseSha,
+    });
+
+    expect(verified.metrics.rejectedCount).toBe(3);
+    expect(verified.metrics.verifiedCount).toBe(1);
+    expect(verified.metrics.promotedCriticalCount).toBe(1);
+    expect(verified.findings).toHaveLength(1);
+    expect(verified.findings[0].classification).toBe('confirmed_finding');
+
+    const persisted = await reviewRepo.upsertReview({
+      prRevisionId: pr.revision.id,
+      repositoryId: repo.id,
+      headCommitSha: headSha,
+      status: 'completed',
+      contextSessionId: null,
+      contextQuality: 'limited',
+      score: 50,
+      recommendation: 'request_changes',
+      blockerOverrideApplied: true,
+      changeSummary: {
+        changedFilesCount: 1,
+        changedFiles: ['src/billing.ts'],
+        contextQuality: 'limited',
+        affectedComponents: ['src'],
+        impactedFilesCount: 0,
+        impactedTestsCount: 0,
+        evidenceCalibration: verified.metrics,
+      },
+      impactReport: null,
+      dimensionAssessments: failingTestReport.dimensionAssessments,
+      findings: verified.findings,
+      blockers: verified.findings,
+      limitations: verified.verificationLimitations,
+      partialFailures: [],
+      aiUsed: true,
+    });
+
+    const persistedTitles = persisted.findings.map((f) => f.title);
+    expect(persistedTitles).toEqual([
+      'Verified unrounded tax multiplication risk',
     ]);
   }, 40000);
 });

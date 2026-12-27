@@ -145,6 +145,19 @@ export class RepositoryKnowledgeService {
     return this.knowledgeRepo.searchSymbols(revisionId, query, kind, limit);
   }
 
+  async findSymbolsInFile(
+    repositoryId: string,
+    commitSha: string,
+    filePath: string,
+  ): Promise<IndexedSymbolRecord[]> {
+    await this.repoService.getRepositoryOrThrow(repositoryId);
+    const rev = await this.repoPersistence.findRevision(repositoryId, commitSha);
+    if (!rev) {
+      return [];
+    }
+    return this.knowledgeRepo.findSymbolsInFile(rev.id, filePath);
+  }
+
   async findCallers(
     repositoryId: string,
     commitSha: string,

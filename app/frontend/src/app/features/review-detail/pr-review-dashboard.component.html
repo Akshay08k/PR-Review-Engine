@@ -172,6 +172,13 @@
             <span class="badge" [class.badge-success]="cov.aiReasoning" [class.badge-warn]="!cov.aiReasoning">
               AI Reasoning: {{ cov.aiReasoning ? 'Ran' : 'Not Run' }}
             </span>
+            @if ((review.evidenceCalibration ?? review.changeSummary.evidenceCalibration); as cal) {
+              @if (cal.totalAiCandidates > 0) {
+                <span class="badge badge-neutral">
+                  Evidence Check: {{ cal.verifiedCount }} verified, {{ cal.downgradedCount }} downgraded, {{ cal.rejectedCount }} rejected
+                </span>
+              }
+            }
             @if (!cov.sufficientForApproval) {
               <span class="badge badge-warn">Verification Insufficient for Auto-Approval</span>
             }
@@ -257,6 +264,15 @@
                   @if (finding.focusArea) {
                     <span class="badge badge-outline">
                       {{ formatLabel(finding.focusArea) }}
+                    </span>
+                  }
+                  @if (finding.evidenceVerification; as evCheck) {
+                    <span
+                      class="badge"
+                      [class.badge-success]="evCheck.status === 'verified'"
+                      [class.badge-warn]="evCheck.status !== 'verified'"
+                    >
+                      Evidence: {{ formatLabel(evCheck.status) }}
                     </span>
                   }
                 </div>

@@ -34,12 +34,27 @@ export type ReasoningFocusArea =
   | 'caller_contract_compatibility'
   | 'test_confidence';
 
+export type EvidenceVerificationStatus =
+  | 'verified'
+  | 'downgraded'
+  | 'unverified';
+
+export interface EvidenceVerificationDetail {
+  status: EvidenceVerificationStatus;
+  fileExists: boolean;
+  lineRangeValid: boolean;
+  snippetMatched: boolean;
+  symbolVerified: boolean | 'not_applicable';
+  notes: string[];
+}
+
 export interface FindingEvidence {
   sourceType: string;
   filePath?: string;
   startLine?: number;
   endLine?: number;
   snippet?: string;
+  symbolName?: string;
   checkName?: string;
   explanation: string;
 }
@@ -57,6 +72,7 @@ export interface ReviewFinding {
   suggestedFix?: string;
   verificationQuestion?: string;
   evidence: FindingEvidence[];
+  evidenceVerification?: EvidenceVerificationDetail;
   origin: 'deterministic' | 'ai_reasoned';
 }
 
@@ -132,6 +148,21 @@ export interface AiChangeUnderstanding {
   knowledgeGaps: string[];
 }
 
+export interface EvidenceCalibrationRejectedCandidate {
+  title: string;
+  filePath?: string;
+  reason: string;
+}
+
+export interface EvidenceCalibrationMetrics {
+  totalAiCandidates: number;
+  verifiedCount: number;
+  downgradedCount: number;
+  rejectedCount: number;
+  promotedCriticalCount: number;
+  rejectedCandidates: EvidenceCalibrationRejectedCandidate[];
+}
+
 export interface ChangeSummary {
   changedFilesCount: number;
   changedFiles: string[];
@@ -142,12 +173,14 @@ export interface ChangeSummary {
   prIntent?: string;
   evaluationCoverage?: EvaluationCoverage;
   aiUnderstanding?: AiChangeUnderstanding;
+  evidenceCalibration?: EvidenceCalibrationMetrics;
 }
 
 export interface DecisionEvaluationInput {
   contextBundle: PreparedContextBundle;
   impactReport?: ImpactAnalysisReport;
   deterministicChecks?: DeterministicCheckInput[];
+  baseCommitSha?: string;
 }
 
 export interface ScoringConfig {
@@ -170,5 +203,6 @@ export interface PrDecisionReport {
   contextQuality: ContextQualityTier;
   aiUsed: boolean;
   evaluationCoverage: EvaluationCoverage;
+  evidenceCalibration?: EvidenceCalibrationMetrics;
   evaluatedAt: string;
 }

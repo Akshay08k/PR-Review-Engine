@@ -369,6 +369,37 @@ export class KnowledgeRepository {
     }));
   }
 
+  async findSymbolsInFile(
+    revisionId: string,
+    filePath: string,
+  ): Promise<IndexedSymbolRecord[]> {
+    const res = await this.database.query<SymbolRow>(
+      `
+      SELECT rs.*, rf.file_path
+      FROM repository_symbols rs
+      INNER JOIN repository_files rf ON rf.id = rs.file_id
+      WHERE rs.revision_id = $1
+        AND rf.file_path = $2
+      ORDER BY rs.start_line ASC, rs.name ASC
+      `,
+      [revisionId, filePath],
+    );
+
+    return res.rows.map((r) => ({
+      id: r.id,
+      repositoryId: r.repository_id,
+      revisionId: r.revision_id,
+      fileId: r.file_id,
+      filePath: r.file_path,
+      name: r.name,
+      kind: r.kind,
+      containerName: r.container_name,
+      startLine: r.start_line,
+      endLine: r.end_line,
+      analyzer: r.analyzer,
+    }));
+  }
+
   async findCallers(
     revisionId: string,
     symbolName: string,

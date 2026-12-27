@@ -41,6 +41,20 @@ describe('PrReviewDashboardComponent', () => {
           impactedFilesCount: 1,
           impactedTestsCount: 1,
           prIntent: 'PR #42: Update config',
+          evidenceCalibration: {
+            totalAiCandidates: 3,
+            verifiedCount: 1,
+            downgradedCount: 1,
+            rejectedCount: 1,
+            promotedCriticalCount: 0,
+            rejectedCandidates: [
+              {
+                title: 'Hallucinated line bug',
+                filePath: 'src/config.ts',
+                reason: 'Out of bounds line',
+              },
+            ],
+          },
           aiUnderstanding: {
             source: 'ai',
             technicalSummary: 'Updated config loader to read environment overrides.',
@@ -153,6 +167,14 @@ describe('PrReviewDashboardComponent', () => {
             whyItMatters: 'Exposes credentials',
             suggestedFix: 'Move API key to secret manager / environment variable.',
             verificationQuestion: 'Has the leaked credential been rotated?',
+            evidenceVerification: {
+              status: 'verified' as const,
+              fileExists: true,
+              lineRangeValid: true,
+              snippetMatched: true,
+              symbolVerified: 'not_applicable' as const,
+              notes: ['Verified against src/config.ts'],
+            },
             evidence: [
               {
                 sourceType: 'pr_diff',
@@ -207,6 +229,8 @@ describe('PrReviewDashboardComponent', () => {
     expect(text).toContain('Evaluated · 50/100');
     expect(text).toContain('Partially Evaluated');
     expect(text).toContain('Not Evaluated');
+    expect(text).toContain('Evidence Check: 1 verified, 1 downgraded, 1 rejected');
+    expect(text).toContain('Evidence: verified');
     expect(text).toContain('Verification Insufficient for Auto-Approval');
     expect(text).toContain('Updated config loader to read environment overrides.');
     expect(text).toContain('Missing env fallback could yield empty string.');

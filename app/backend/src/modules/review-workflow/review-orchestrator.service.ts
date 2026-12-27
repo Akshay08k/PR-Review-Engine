@@ -135,6 +135,7 @@ export class ReviewOrchestratorService {
     const decision = await this.decisionEngine.evaluate({
       contextBundle,
       impactReport,
+      baseCommitSha: revision.baseCommitSha,
       deterministicChecks: options?.deterministicChecks,
     });
 

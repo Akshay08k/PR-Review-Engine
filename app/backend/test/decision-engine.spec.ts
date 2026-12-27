@@ -784,4 +784,300 @@ describe('Phase 7 — Decision Engine Evaluation, Evidence & Blocker Override', 
     expect(out.aiFailures).toHaveLength(1);
     expect(out.aiFailures[0].message).toContain('rate limit exceeded');
   });
+
+  it('A5: rejects fabricated lines, mismatched snippets, and nonexistent symbols while calibrating downgraded vs verified findings and promoting strict critical blockers', async () => {
+    const { FindingEvidenceVerifier } = await import(
+      '../src/modules/decision-engine/finding-evidence-verifier.service'
+    );
+    const { BehavioralReasoningService } = await import(
+      '../src/modules/decision-engine/behavioral-reasoning.service'
+    );
+
+    const filesByCommit: Record<string, Record<string, string>> = {
+      abcdef1234567: {
+        'src/auth.ts': [
+          'export class AuthController {',
+          '  authorize(role: string) {',
+          '    const apiKey = "sk-live-secret-token-1234567890";',
+          '    if (role === "Admin" || role === "HR") return true;',
+          '    return false;',
+          '  }',
+          '  // padding 7',
+          '  // padding 8',
+          '  // padding 9',
+          '  // padding 10',
+          '  // padding 11',
+          '  // padding 12',
+          '  // padding 13',
+          '  helper() { return 42; }',
+          '}',
+        ].join('\n'),
+        'src/deleted-only-at-base.ts': undefined as unknown as string,
+      },
+      base0000001: {
+        'src/deleted-only-at-base.ts': [
+          'export function legacyCheck() {',
+          '  return true;',
+          '}',
+        ].join('\n'),
+      },
+    };
+
+    const mockRepoService = {
+      getRepositoryOrThrow: jest.fn(async () => ({
+        id: 'repo-1',
+        rootPath: '/repos/test',
+      })),
+    };
+    const mockKnowledge = {
+      findSymbolsInFile: jest.fn(
+        async (_repoId: string, _sha: string, filePath: string) =>
+          filePath === 'src/auth.ts'
+            ? [
+                {
+                  id: 's1',
+                  repositoryId: 'repo-1',
+                  revisionId: 'r1',
+                  fileId: 'f1',
+                  filePath: 'src/auth.ts',
+                  name: 'authorize',
+                  kind: 'method' as const,
+                  containerName: 'AuthController',
+                  startLine: 2,
+                  endLine: 6,
+                  analyzer: 'tree-sitter',
+                },
+                {
+                  id: 's2',
+                  repositoryId: 'repo-1',
+                  revisionId: 'r1',
+                  fileId: 'f1',
+                  filePath: 'src/auth.ts',
+                  name: 'helper',
+                  kind: 'method' as const,
+                  containerName: 'AuthController',
+                  startLine: 7,
+                  endLine: 7,
+                  analyzer: 'tree-sitter',
+                },
+              ]
+            : [],
+      ),
+    };
+    const mockGit = {
+      readFileAtRevision: jest.fn(
+        async (_root: string, sha: string, filePath: string) => {
+          const text = filesByCommit[sha]?.[filePath];
+          if (typeof text !== 'string') {
+            throw new Error(`Not found ${sha}:${filePath}`);
+          }
+          return Buffer.from(text, 'utf8');
+        },
+      ),
+    };
+
+    const verifier = new FindingEvidenceVerifier(
+      mockRepoService as unknown as ConstructorParameters<
+        typeof FindingEvidenceVerifier
+      >[0],
+      mockKnowledge as unknown as ConstructorParameters<
+        typeof FindingEvidenceVerifier
+      >[1],
+      mockGit as unknown as ConstructorParameters<
+        typeof FindingEvidenceVerifier
+      >[2],
+    );
+
+    const ai = {
+      isAvailable: () => true,
+      reasonStructured: jest.fn(async (req: AiReasoningRequest) => {
+        if (req.systemPrompt.includes('technical change understanding')) {
+          return {
+            provider: 'openai_compatible',
+            model: 'mock-a5',
+            data: {
+              technicalSummary: 'Auth controller update.',
+              inferredIntent: 'Update role check.',
+              intentAlignment: 'aligned',
+              intentAlignmentRationale: 'Matches.',
+              modifiedContracts: [],
+              importantChanges: [],
+              riskHypotheses: [],
+              knowledgeGaps: [],
+            },
+          };
+        }
+        return {
+          provider: 'openai_compatible',
+          model: 'mock-a5',
+          data: {
+            findings: [
+              // 1. Adversarial: fabricated out-of-bounds line number -> MUST BE REJECTED
+              {
+                focusArea: 'logic_edge_cases',
+                dimension: 'logic_behavior',
+                severity: 'high',
+                confidence: 'high',
+                title: 'Fabricated line number bug',
+                description: 'Line 999 has bad check.',
+                whyItMatters: 'Fake claim.',
+                filePath: 'src/auth.ts',
+                startLine: 999,
+                explanation: 'Fake line.',
+              },
+              // 2. Adversarial: mismatched snippet absent from file -> MUST BE REJECTED
+              {
+                focusArea: 'security_authorization',
+                dimension: 'technical_correctness',
+                severity: 'critical',
+                confidence: 'high',
+                title: 'Fabricated SQL injection snippet',
+                description: 'Executes raw SQL.',
+                whyItMatters: 'Fake SQLi claim.',
+                filePath: 'src/auth.ts',
+                startLine: 4,
+                snippet: 'db.executeRaw("DROP TABLE users")',
+                explanation: 'Hallucinated snippet.',
+              },
+              // 3. Adversarial: nonexistent symbol -> MUST BE REJECTED
+              {
+                focusArea: 'logic_edge_cases',
+                dimension: 'logic_behavior',
+                severity: 'high',
+                confidence: 'high',
+                title: 'Nonexistent symbol crash',
+                description: 'FakeMethod crashes.',
+                whyItMatters: 'Fake symbol claim.',
+                filePath: 'src/auth.ts',
+                startLine: 2,
+                symbolName: 'NonExistentGhostMethod',
+                explanation: 'Hallucinated symbol.',
+              },
+              // 4. Downgraded: snippet exists elsewhere (line 7 instead of line 2) -> DOWNGRADED, NOT VERIFIED
+              {
+                focusArea: 'logic_edge_cases',
+                dimension: 'code_quality',
+                severity: 'medium',
+                confidence: 'high',
+                title: 'Misplaced helper snippet line',
+                description: 'Helper returns magic number.',
+                whyItMatters: 'Readability.',
+                filePath: 'src/auth.ts',
+                startLine: 2,
+                snippet: 'helper() { return 42; }',
+                explanation: 'Quoted wrong line.',
+              },
+              // 5. Verified indisputable CRITICAL finding (real line, exact snippet, verified symbol, high conf) -> PROMOTED TO confirmed_finding BLOCKER
+              {
+                focusArea: 'security_authorization',
+                dimension: 'technical_correctness',
+                severity: 'critical',
+                confidence: 'high',
+                title: 'Verified role bypass & credential exposure',
+                description: 'Verified issue in AuthController.authorize.',
+                whyItMatters: 'Real security flaw.',
+                filePath: 'src/auth.ts',
+                startLine: 4,
+                snippet: 'if (role === "Admin" || role === "HR") return true;',
+                symbolName: 'authorize',
+                explanation: 'Observed exact authorization condition.',
+              },
+              // 6. Verified deleted file fallback at baseCommitSha + redacted secret extraction
+              {
+                focusArea: 'logic_edge_cases',
+                dimension: 'logic_behavior',
+                severity: 'low',
+                confidence: 'medium',
+                title: 'Deleted legacy check removal impact',
+                description: 'legacyCheck removed in head.',
+                whyItMatters: 'Callers may depend on it.',
+                filePath: 'src/deleted-only-at-base.ts',
+                startLine: 2,
+                symbolName: 'legacyCheck',
+                explanation: 'Present at base commit.',
+              },
+            ],
+          },
+        };
+      }),
+    } as unknown as AiService;
+
+    const bundle = makeBundle({
+      items: [
+        {
+          ...makeBundle().items[0],
+          filePath: 'src/auth.ts',
+          content: '@@ -1,5 +1,5 @@\n+export class AuthController {}',
+        },
+        {
+          id: 'del-1',
+          sourceType: 'pr_diff',
+          sourceId: 'f2',
+          filePath: 'src/deleted-only-at-base.ts',
+          explicitOrInferred: 'explicit',
+          retrievalReason: 'Deleted in PR',
+          commitSha: 'abcdef1234567',
+          reliability: 'high',
+          priorityScore: 90,
+          estimatedTokens: 20,
+          content: '@@ -1,3 +0,0 @@\n-export function legacyCheck() {}',
+        },
+      ],
+    });
+
+    const engine = new DecisionEngineService(
+      ai,
+      {} as ContextEngineService,
+      {} as ImpactAnalysisService,
+      undefined,
+      new ChangeUnderstandingService(ai),
+      new BehavioralReasoningService(ai),
+      verifier,
+    );
+
+    const report = await engine.evaluate({
+      contextBundle: bundle,
+      baseCommitSha: 'base0000001',
+      deterministicChecks: [
+        { name: 'build', category: 'build', passed: true, summary: 'Passed' },
+        { name: 'test', category: 'test', passed: true, summary: 'Passed' },
+      ],
+    });
+
+    const titles = report.findings.map((f) => f.title);
+    expect(titles).not.toContain('Fabricated line number bug');
+    expect(titles).not.toContain('Fabricated SQL injection snippet');
+    expect(titles).not.toContain('Nonexistent symbol crash');
+
+    const downgraded = report.findings.find(
+      (f) => f.title === 'Misplaced helper snippet line',
+    );
+    expect(downgraded?.evidenceVerification?.status).toBe('downgraded');
+    expect(downgraded?.confidence).toBe('medium');
+    expect(downgraded?.classification).toBe('potential_concern');
+
+    const verifiedCritical = report.findings.find(
+      (f) => f.title === 'Verified role bypass & credential exposure',
+    );
+    expect(verifiedCritical?.evidenceVerification?.status).toBe('verified');
+    expect(verifiedCritical?.evidenceVerification?.symbolVerified).toBe(true);
+    expect(verifiedCritical?.classification).toBe('confirmed_finding');
+    expect(report.blockerOverrideApplied).toBe(true);
+    expect(report.recommendation).toBe('request_changes');
+
+    const baseFileFinding = report.findings.find(
+      (f) => f.title === 'Deleted legacy check removal impact',
+    );
+    expect(baseFileFinding?.evidenceVerification?.status).toBe('verified');
+
+    expect(report.evidenceCalibration).toEqual(
+      expect.objectContaining({
+        totalAiCandidates: 6,
+        verifiedCount: 2,
+        downgradedCount: 1,
+        rejectedCount: 3,
+        promotedCriticalCount: 1,
+      }),
+    );
+  });
 });

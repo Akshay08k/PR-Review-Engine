@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { z } from 'zod';
 import { AiService } from '../../infrastructure/ai/ai.service';
 import { AppError } from '../../infrastructure/errors/app.error';
+import { redactSecrets } from '../../infrastructure/security/secret-redactor';
 import {
   BatchContextWindow,
   partitionBundleByBatches,
@@ -36,7 +37,7 @@ const aiBehavioralFindingsSchema = z.object({
           'business_compliance',
           'change_risk',
         ]),
-        severity: z.enum(['high', 'medium', 'low', 'info']),
+        severity: z.enum(['critical', 'high', 'medium', 'low', 'info']),
         confidence: z.enum(['high', 'medium', 'low']),
         title: z.string().min(1),
         description: z.string().min(1),
@@ -53,6 +54,16 @@ const aiBehavioralFindingsSchema = z.object({
           .transform((v) => v?.trim() || undefined),
         filePath: z.string().min(1),
         startLine: z.number().int().positive().nullable().optional(),
+        snippet: z
+          .string()
+          .nullable()
+          .optional()
+          .transform((v) => v?.trim() || undefined),
+        symbolName: z
+          .string()
+          .nullable()
+          .optional()
+          .transform((v) => v?.trim() || undefined),
         explanation: z.string().min(1),
       }),
     )
@@ -124,7 +135,8 @@ export class BehavioralReasoningService {
           'You are a principal software reviewer performing deep behavioral, security, and data-integrity analysis on PR diffs and changed symbols.',
           'Specifically investigate: (1) authorization/role attributes and permission expansions (including exact role string casing), (2) data-access/ORM queries (eager loading, tracking, ordering + FirstOrDefault selecting newest/multiple rows, unbounded lists), (3) null-handling, error paths, and edge cases.',
           'Provide concrete suggestedFix instructions and a verificationQuestion whenever runtime config, auth claims, or external specs create uncertainty.',
-          'Return strict JSON: { "findings": [{ "focusArea": "logic_edge_cases"|"security_authorization"|"data_integrity", "dimension": "technical_correctness"|"logic_behavior"|"code_quality"|"test_confidence"|"business_compliance"|"change_risk", "severity": "high"|"medium"|"low"|"info", "confidence": "high"|"medium"|"low", "title": string, "description": string, "whyItMatters": string, "suggestedFix": string, "verificationQuestion": string, "filePath": string, "startLine": number (positive integer, omit if unknown), "explanation": string }] }.',
+          'Return strict JSON: { "findings": [{ "focusArea": "logic_edge_cases"|"security_authorization"|"data_integrity", "dimension": "technical_correctness"|"logic_behavior"|"code_quality"|"test_confidence"|"business_compliance"|"change_risk", "severity": "critical"|"high"|"medium"|"low"|"info", "confidence": "high"|"medium"|"low", "title": string, "description": string, "whyItMatters": string, "suggestedFix": string, "verificationQuestion": string, "filePath": string, "startLine": number, "snippet": string (exact verbatim line or expression from filePath), "symbolName": string (exact method/class/function identifier if applicable), "explanation": string }] }.',
+          'Only use severity "critical" with confidence "high" for indisputable, directly observable security vulnerabilities, auth bypasses, data-loss bugs, or crashing errors with exact verbatim snippet.',
           'Only cite filePaths present in the supplied context. Distinguish potential concerns when external state is unknown; do not fabricate build/test results.',
         ].join(' '),
         includeKinds: ['pr_diff', 'changed_file', 'callee'],
@@ -169,7 +181,7 @@ export class BehavioralReasoningService {
             'You are a principal integration & reliability reviewer evaluating cross-file caller compatibility, DTO/API contract alignment, behavioral regression risk across impacted dependents, and missing test coverage.',
             'Investigate how modified endpoints, DTOs, mappers, or shared UI components affect callers, contracts, and impacted files, and name concrete test scenarios missing for changed runtime branches.',
             'Provide concrete suggestedFix recommendations and a verificationQuestion where consumer assumptions cannot be verified from source alone.',
-            'Return strict JSON: { "findings": [{ "focusArea": "caller_contract_compatibility"|"test_confidence"|"logic_edge_cases", "dimension": "change_risk"|"test_confidence"|"technical_correctness"|"logic_behavior"|"code_quality", "severity": "high"|"medium"|"low"|"info", "confidence": "high"|"medium"|"low", "title": string, "description": string, "whyItMatters": string, "suggestedFix": string, "verificationQuestion": string, "filePath": string, "startLine": number (positive integer, omit if unknown), "explanation": string }] }.',
+            'Return strict JSON: { "findings": [{ "focusArea": "caller_contract_compatibility"|"test_confidence"|"logic_edge_cases", "dimension": "change_risk"|"test_confidence"|"technical_correctness"|"logic_behavior"|"code_quality", "severity": "critical"|"high"|"medium"|"low"|"info", "confidence": "high"|"medium"|"low", "title": string, "description": string, "whyItMatters": string, "suggestedFix": string, "verificationQuestion": string, "filePath": string, "startLine": number, "snippet": string (exact verbatim code from filePath), "symbolName": string, "explanation": string }] }.',
             'Only cite filePaths present in the supplied context or impact report. Do not invent build/test results.',
           ].join(' '),
           includeKinds: [
@@ -253,30 +265,37 @@ export class BehavioralReasoningService {
 
       const findings: ReviewFinding[] = (result.data.findings ?? [])
         .filter((f) => params.knownFiles.has(f.filePath))
-        .map((f, idx) => ({
-          id: `ai:${params.bundle.headCommitSha}:${params.passName}:w${params.window.windowIndex}:${idx}:${f.filePath}`,
-          dimension: f.dimension,
-          classification: 'potential_concern',
-          severity: f.severity,
-          confidence: f.confidence,
-          focusArea: f.focusArea ?? params.defaultFocus,
-          title: f.title,
-          description: f.description,
-          whyItMatters: f.whyItMatters,
-          ...(f.suggestedFix ? { suggestedFix: f.suggestedFix } : {}),
-          ...(f.verificationQuestion
-            ? { verificationQuestion: f.verificationQuestion }
-            : {}),
-          evidence: [
-            {
-              sourceType: `ai_${params.passName}`,
-              filePath: f.filePath,
-              startLine: f.startLine ?? undefined,
-              explanation: f.explanation,
-            },
-          ],
-          origin: 'ai_reasoned',
-        }));
+        .map((f, idx) => {
+          const redactedSnippet = f.snippet
+            ? redactSecrets(f.snippet).redactedText.slice(0, 320)
+            : undefined;
+          return {
+            id: `ai:${params.bundle.headCommitSha}:${params.passName}:w${params.window.windowIndex}:${idx}:${f.filePath}`,
+            dimension: f.dimension,
+            classification: 'potential_concern',
+            severity: f.severity,
+            confidence: f.confidence,
+            focusArea: f.focusArea ?? params.defaultFocus,
+            title: f.title,
+            description: f.description,
+            whyItMatters: f.whyItMatters,
+            ...(f.suggestedFix ? { suggestedFix: f.suggestedFix } : {}),
+            ...(f.verificationQuestion
+              ? { verificationQuestion: f.verificationQuestion }
+              : {}),
+            evidence: [
+              {
+                sourceType: `ai_${params.passName}`,
+                filePath: f.filePath,
+                startLine: f.startLine ?? undefined,
+                ...(redactedSnippet ? { snippet: redactedSnippet } : {}),
+                ...(f.symbolName ? { symbolName: f.symbolName } : {}),
+                explanation: f.explanation,
+              },
+            ],
+            origin: 'ai_reasoned',
+          };
+        });
 
       return { succeeded: true, findings };
     } catch (err) {

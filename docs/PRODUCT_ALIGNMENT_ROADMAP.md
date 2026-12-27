@@ -9,8 +9,8 @@
 ## Current Tracking Summary
 
 - **Overall Current Track:** `Product-Alignment Track`
-- **Next Active Milestone:** `A5 — Evidence Verification & Confidence Calibration` (`Ready`, `Not Started`)
-- **Completed Alignment Milestones:** `A1` (`Verified` `2026-12-25`), `A2` (`Verified` `2026-12-27`), `A3` (`Verified` `2026-12-27`), `A4` (`Verified` `2026-12-27`)
+- **Next Active Milestone:** `A6 — Reviewer Experience & Asynchronous Workflow` (`Ready`, `Not Started`)
+- **Completed Alignment Milestones:** `A1` (`Verified` `2026-12-25`), `A2` (`Verified` `2026-12-27`), `A3` (`Verified` `2026-12-27`), `A4` (`Verified` `2026-12-27`), `A5` (`Verified` `2026-12-27`)
 - **Reference Acceptance Benchmark:** `HRMS PR #1` (`9cf971834dd5850dcfc1c2fd5ea8a45097614bb2` — *"Made Resignation Dynamic"*)
 - **Last Updated:** `2026-12-27`
 
@@ -24,8 +24,8 @@
 | **A2** | AI-Powered Change Understanding | A1 | `Verified` |
 | **A3** | High-Signal Context Assembly | A2 | `Verified` |
 | **A4** | Deep Behavioral Reasoning & Suggested Fixes | A2, A3 | `Verified` (`2026-12-27`) |
-| **A5** | Evidence Verification & Confidence Calibration | A4 | `Ready` (`Not Started`) |
-| **A6** | Reviewer Experience & Asynchronous Workflow | A1–A5 | `Not Started` |
+| **A5** | Evidence Verification & Confidence Calibration | A4 | `Verified` (`2026-12-27`) |
+| **A6** | Reviewer Experience & Asynchronous Workflow | A1–A5 | `Ready` (`Not Started`) |
 
 ---
 
@@ -209,7 +209,7 @@ Deterministically verify every AI-generated finding against actual repository so
 - Adversarial mocked-AI verification test suite + full backend Jest suite.
 
 ### 8. Status
-`Ready` (`Not Started`)
+`Verified` (`2026-12-27`) — Implemented `FindingEvidenceVerifier` (`finding-evidence-verifier.service.ts`) verifying file existence via `GitService.readFileAtRevision` (`headCommitSha` with `baseCommitSha` fallback for deletions), line-range bounds, whitespace-normalized code snippets (`redactSecrets`), and AST/Roslyn symbol existence (`RepositoryKnowledgeService.findSymbolsInFile`) before findings enter `scoreDecisionEvaluation` or `pr_reviews`; added `evidenceCalibration` metrics + `evidenceVerification` UI badges and strict promotion of verified high-confidence `critical` AI findings to `confirmed_finding`. Verified with adversarial negative unit tests (`decision-engine.spec.ts`), adversarial integration persistence tests (`decision-engine.integration.spec.ts`), full backend Jest suite (`21/21` suites, `51 passed`), Angular build & Karma (`3/3`), and live Docker Gemini `HRMS PR #1` review (`3/3` AI findings verified with `fileExists`, `lineRangeValid`, `snippetMatched`, `symbolVerified`).
 
 ---
 

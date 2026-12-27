@@ -7,8 +7,8 @@
 **Stage:** Product-Alignment Implementation (`Build → Observe → Evaluate → Refine → Integrate`)  
 **Historical Implementation Baseline:** `Phase 0`–`Phase 11` are `Verified` (`docs/DEVELOPMENT_ROADMAP.md`; notably `Phase 1` Repository Intelligence Foundation and `Phase 2` Code Understanding are `Verified`, through `Phase 11` Security & Reliability; `Phase 12` is `Ready`). The application has a functioning end-to-end persistence, Git diff, syntax-indexing, workflow, and UI baseline.  
 **Product Reality Review (`2026-12-25`):** Audit documented in `docs/PRODUCT_REALITY_REVIEW.md` identified major intelligence, AI change-understanding, high-signal context, evidence-verification, and scoring-honesty gaps.  
-**Active Track (`docs/PRODUCT_ALIGNMENT_ROADMAP.md`):** `Product-Alignment Track` (`A1`, `A2`, `A3`, `A4` are `Verified`)  
-**Next Active Milestone:** `A5 — Evidence Verification & Confidence Calibration` (`Ready` — implementation `Not Started`)  
+**Active Track (`docs/PRODUCT_ALIGNMENT_ROADMAP.md`):** `Product-Alignment Track` (`A1`, `A2`, `A3`, `A4`, `A5` are `Verified`)  
+**Next Active Milestone:** `A6 — Reviewer Experience & Asynchronous Workflow` (`Ready` — implementation `Not Started`)  
 **Last updated:** 2026-12-27
 
 ---
@@ -46,9 +46,8 @@
 
 - **Historical foundational status (Phases 0–11):** Application code (`app/backend/`, `app/frontend/`), migrations (`001`–`009`), and tests (`21/21` Jest suites, Angular Karma/Jasmine `3/3`) are verified as technical baseline.
 - **Product-Alignment Track (`docs/PRODUCT_ALIGNMENT_ROADMAP.md`):**
-  - **Completed:** `A1` (`Verified`), `A2` (`Verified`), `A3 — High-Signal Context Assembly` (`Verified`), `A4 — Deep Behavioral Reasoning & Suggested Fixes` (`Verified`)
-  - **Next active milestone:** `A5 — Evidence Verification & Confidence Calibration` (`Ready`; `Not Started`)
-  - **Upcoming alignment milestone:** `A6` (`Not Started`)
+  - **Completed:** `A1` (`Verified`), `A2` (`Verified`), `A3 — High-Signal Context Assembly` (`Verified`), `A4 — Deep Behavioral Reasoning & Suggested Fixes` (`Verified`), `A5 — Evidence Verification & Confidence Calibration` (`Verified`)
+  - **Next active milestone:** `A6 — Reviewer Experience & Asynchronous Workflow` (`Ready`; `Not Started`)
   - **Deferred infrastructure/scale phases:** `Phase 12 — Performance and Scalability` (`Ready` in `docs/DEVELOPMENT_ROADMAP.md`), `Phase 13 — Release and Deployment` (`Not Started`)
 - **Audited baseline limitations (`docs/PRODUCT_REALITY_REVIEW.md`):**
   - Foundational modules work technically, but AI is disabled by default (`AI_PROVIDER=none`), change understanding/suggested fixes are missing, `100/100` defaults inflate unverified dimensions (`HRMS PR #1` scored `91/100 Approve With Comments` with zero tests/AI), AI findings lack line/snippet verification, and dependency proximity is conflated with behavioral impact.
@@ -94,6 +93,12 @@
 ---
 
 ## Update log
+
+### 2026-12-27 — Milestone A5 Verified (`Evidence Verification & Confidence Calibration`)
+
+- **Discussed / Worked on:** Implemented Milestone `A5` across `DecisionEngine` (`finding-evidence-verifier.service.ts`, `decision-engine.types.ts`, `decision-engine.service.ts`, `decision-engine.module.ts`, `behavioral-reasoning.service.ts`), `RepositoryKnowledgeService.findSymbolsInFile` (`knowledge.repository.ts`, `repository-knowledge.service.ts`), `ReviewOrchestratorService.executeReview`, and Angular finding verification UI (`api.models.ts`, `pr-review-dashboard.component.html`, `pr-review-dashboard.component.spec.ts`).
+- **Implemented:** Deterministic verification of AI finding candidates against Git file revisions (`headCommitSha` + `baseCommitSha` deletion fallback), line-range bounds, normalized code snippets (with `redactSecrets`), and indexed AST/Roslyn symbols; rejection or confidence downgrade of unsupported claims; calibration metrics (`evidenceCalibration`); and strict promotion of verified high-confidence `critical` AI findings into `confirmed_finding` blockers.
+- **Verified:** Adversarial negative unit & PostgreSQL persistence integration tests (`decision-engine.spec.ts`, `decision-engine.integration.spec.ts`), backend `typecheck`, `lint`, `build`, full Jest suite (`21/21` suites, `51 passed`), Angular build & Karma (`3/3`), and live Docker `gemini-3.5-flash-lite` `HRMS PR #1` review (`evidenceCalibration`: `3 verified`, `0 downgraded`, `0 rejected`). `A6` is now `Ready` (`Not Started`).
 
 ### 2026-12-27 — Milestone A4 Verified (`Deep Behavioral Reasoning & Suggested Fixes`)
 
