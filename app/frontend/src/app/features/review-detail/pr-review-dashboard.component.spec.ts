@@ -151,6 +151,8 @@ describe('PrReviewDashboardComponent', () => {
             title: 'Hardcoded secret',
             description: 'API key found in diff',
             whyItMatters: 'Exposes credentials',
+            suggestedFix: 'Move API key to secret manager / environment variable.',
+            verificationQuestion: 'Has the leaked credential been rotated?',
             evidence: [
               {
                 sourceType: 'pr_diff',
@@ -198,6 +200,8 @@ describe('PrReviewDashboardComponent', () => {
 
     expect(text).toContain('Critical Blocker Override Active');
     expect(text).toContain('Hardcoded secret');
+    expect(text).toContain('Move API key to secret manager');
+    expect(text).toContain('Has the leaked credential been rotated?');
     expect(text).toContain('src/app.ts');
     expect(text).toContain('test/config.spec.ts');
     expect(text).toContain('Evaluated · 50/100');

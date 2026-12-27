@@ -279,6 +279,24 @@ export class FeedbackLearningService {
     return this.repo.listCalibrationRules(repositoryId, true);
   }
 
+  /**
+   * Returns concise summaries of recent historical reviewer feedback for a repository
+   * so downstream AI reasoning passes understand team conventions and past rejections.
+   */
+  async listRecentFeedbackNotes(
+    repositoryId: string,
+    limit = 8,
+  ): Promise<string[]> {
+    const items = await this.repo.listFeedbackByRepository(repositoryId);
+    return items
+      .filter((f) => Boolean(f.comment?.trim()) || f.action === 'rejected')
+      .slice(0, limit)
+      .map(
+        (f) =>
+          `[${f.action} ${f.ruleKey ?? extractRuleKey(f.findingId)}]${f.comment?.trim() ? ` ${f.comment.trim()}` : ''}`,
+      );
+  }
+
   async listAllCalibrations(
     repositoryId: string,
   ): Promise<CalibrationRuleRecord[]> {

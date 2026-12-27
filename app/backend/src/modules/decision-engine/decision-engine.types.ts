@@ -27,6 +27,13 @@ export type ReviewRecommendation =
   | 'needs_review'
   | 'request_changes';
 
+export type ReasoningFocusArea =
+  | 'logic_edge_cases'
+  | 'security_authorization'
+  | 'data_integrity'
+  | 'caller_contract_compatibility'
+  | 'test_confidence';
+
 export interface FindingEvidence {
   sourceType: string;
   filePath?: string;
@@ -43,9 +50,12 @@ export interface ReviewFinding {
   classification: FindingClassification;
   severity: FindingSeverity;
   confidence: FindingConfidence;
+  focusArea?: ReasoningFocusArea;
   title: string;
   description: string;
   whyItMatters: string;
+  suggestedFix?: string;
+  verificationQuestion?: string;
   evidence: FindingEvidence[];
   origin: 'deterministic' | 'ai_reasoned';
 }

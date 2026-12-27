@@ -254,6 +254,11 @@
                   <span class="badge badge-neutral">
                     {{ finding.origin }} · {{ finding.confidence }} conf.
                   </span>
+                  @if (finding.focusArea) {
+                    <span class="badge badge-outline">
+                      {{ formatLabel(finding.focusArea) }}
+                    </span>
+                  }
                 </div>
               </div>
 
@@ -262,6 +267,16 @@
               <p class="why-text">
                 <strong>Why it matters:</strong> {{ finding.whyItMatters }}
               </p>
+              @if (finding.suggestedFix) {
+                <p class="why-text">
+                  <strong>Suggested fix:</strong> {{ finding.suggestedFix }}
+                </p>
+              }
+              @if (finding.verificationQuestion) {
+                <p class="why-text">
+                  <strong>Verify:</strong> {{ finding.verificationQuestion }}
+                </p>
+              }
 
               @if (finding.evidence.length > 0) {
                 <div class="evidence-list">

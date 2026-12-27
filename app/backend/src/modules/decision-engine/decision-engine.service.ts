@@ -1,16 +1,13 @@
 import { Injectable, Optional } from '@nestjs/common';
-import { z } from 'zod';
 import { AiService } from '../../infrastructure/ai/ai.service';
-import { AppError } from '../../infrastructure/errors/app.error';
-import { partitionBundleByBatches } from '../context-engine/context-budget';
 import { ContextEngineService } from '../context-engine/context-engine.service';
-import { PreparedContextBundle } from '../context-engine/context-engine.types';
 import {
   extractRuleKey,
   FeedbackLearningService,
 } from '../feedback-learning/feedback-learning.service';
 import { CalibrationRuleRecord } from '../feedback-learning/feedback-learning.types';
 import { ImpactAnalysisService } from '../impact-analysis/impact-analysis.service';
+import { BehavioralReasoningService } from './behavioral-reasoning.service';
 import { ChangeUnderstandingService } from './change-understanding.service';
 import {
   AiChangeUnderstanding,
@@ -19,6 +16,8 @@ import {
   DecisionPartialFailure,
   DeterministicCheckInput,
   EvaluationCoverage,
+  FindingConfidence,
+  FindingSeverity,
   PrDecisionReport,
   ReviewFinding,
   ScoringConfig,
@@ -26,30 +25,19 @@ import {
 import { runDeterministicEvaluation } from './deterministic-evaluator';
 import { scoreDecisionEvaluation } from './scoring-model';
 
-const aiFindingsResponseSchema = z.object({
-  findings: z
-    .array(
-      z.object({
-        dimension: z.enum([
-          'technical_correctness',
-          'logic_behavior',
-          'code_quality',
-          'test_confidence',
-          'business_compliance',
-          'change_risk',
-        ]),
-        severity: z.enum(['high', 'medium', 'low', 'info']),
-        confidence: z.enum(['high', 'medium', 'low']),
-        title: z.string().min(1),
-        description: z.string().min(1),
-        whyItMatters: z.string().min(1),
-        filePath: z.string().min(1),
-        startLine: z.number().int().positive().nullable().optional(),
-        explanation: z.string().min(1),
-      }),
-    )
-    .default([]),
-});
+const SEVERITY_RANK: Record<FindingSeverity, number> = {
+  critical: 5,
+  high: 4,
+  medium: 3,
+  low: 2,
+  info: 1,
+};
+
+const CONFIDENCE_RANK: Record<FindingConfidence, number> = {
+  high: 3,
+  medium: 2,
+  low: 1,
+};
 
 @Injectable()
 export class DecisionEngineService {
@@ -59,6 +47,7 @@ export class DecisionEngineService {
     private readonly impactAnalysis: ImpactAnalysisService,
     @Optional() private readonly feedbackLearning?: FeedbackLearningService,
     @Optional() private readonly changeUnderstanding?: ChangeUnderstandingService,
+    @Optional() private readonly behavioralReasoning?: BehavioralReasoningService,
   ) {}
 
   /**
@@ -77,21 +66,37 @@ export class DecisionEngineService {
       input.impactReport,
     );
 
+    const feedbackNotes = this.feedbackLearning
+      ? await this.feedbackLearning.listRecentFeedbackNotes(
+          input.contextBundle.repositoryId,
+          8,
+        )
+      : [];
+
     const skipFollowupAi =
       understandingRes.partialFailure?.code === 'AI_RATE_LIMITED' ||
       understandingRes.partialFailure?.code === 'AI_PROVIDER_TIMEOUT' ||
       understandingRes.partialFailure?.code === 'AI_PROVIDER_ERROR';
 
+    const reasoningSvc =
+      this.behavioralReasoning ?? new BehavioralReasoningService(this.ai);
     const findingsRes = skipFollowupAi
-      ? { aiFindings: [], aiUsed: false }
-      : await this.runOptionalAiReasoning(
-          input.contextBundle,
-          understandingRes.understanding,
-        );
+      ? {
+          aiFindings: [],
+          aiUsed: false,
+          aiFailures: [],
+          aiLimitations: [],
+        }
+      : await reasoningSvc.analyze({
+          bundle: input.contextBundle,
+          understanding: understandingRes.understanding,
+          impactReport: input.impactReport,
+          feedbackNotes,
+        });
 
     const aiUsed = understandingRes.aiUsed || findingsRes.aiUsed;
 
-    const mergedFindings = this.deduplicateFindings([
+    const mergedFindings = this.semanticDeduplicateFindings([
       ...deterministicFindings,
       ...findingsRes.aiFindings,
     ]);
@@ -125,17 +130,13 @@ export class DecisionEngineService {
     if (understandingRes.partialFailure) {
       partialFailures.push(understandingRes.partialFailure);
     }
-    if (findingsRes.aiFailure) {
-      partialFailures.push(findingsRes.aiFailure);
-    }
+    partialFailures.push(...findingsRes.aiFailures);
 
     const limitations = [...input.contextBundle.limitations, ...calibrationNotes];
     if (understandingRes.limitation) {
       limitations.push(understandingRes.limitation);
     }
-    if (findingsRes.aiLimitation) {
-      limitations.push(findingsRes.aiLimitation);
-    }
+    limitations.push(...findingsRes.aiLimitations);
     if (scored.evaluationCoverage.missingVerificationAreas.length > 0) {
       limitations.push(
         `Unverified check areas: ${scored.evaluationCoverage.missingVerificationAreas.join(', ')}.`,
@@ -191,143 +192,60 @@ export class DecisionEngineService {
     );
   }
 
-  private async runOptionalAiReasoning(
-    bundle: PreparedContextBundle,
-    understanding?: AiChangeUnderstanding,
-  ): Promise<{
-    aiFindings: ReviewFinding[];
-    aiUsed: boolean;
-    aiFailure?: DecisionPartialFailure;
-    aiLimitation?: string;
-  }> {
-    if (!this.ai.isAvailable()) {
-      return { aiFindings: [], aiUsed: false };
-    }
+  private semanticDeduplicateFindings(
+    findings: ReviewFinding[],
+  ): ReviewFinding[] {
+    const consolidated: ReviewFinding[] = [];
 
-    const knownFiles = new Set(
-      bundle.items
-        .map((i) => i.filePath)
-        .filter((p): p is string => Boolean(p)),
-    );
+    for (const candidate of findings) {
+      const existingIdx = consolidated.findIndex((existing) =>
+        this.areOverlappingFindings(existing, candidate),
+      );
+      if (existingIdx === -1) {
+        consolidated.push(candidate);
+        continue;
+      }
 
-    const understandingSection = understanding
-      ? [
-          `Technical Summary: ${understanding.technicalSummary}`,
-          `Modified Contracts: ${understanding.modifiedContracts.map((c) => `${c.area}:${c.name} (${c.changeSummary})`).join('; ') || 'none'}`,
-          `Risk Hypotheses: ${understanding.riskHypotheses.join('; ') || 'none'}`,
-        ].join('\n')
-      : '';
+      const existing = consolidated[existingIdx];
+      const keepCandidateSeverity =
+        SEVERITY_RANK[candidate.severity] > SEVERITY_RANK[existing.severity];
+      const keepCandidateConfidence =
+        CONFIDENCE_RANK[candidate.confidence] >
+        CONFIDENCE_RANK[existing.confidence];
 
-    const windows = partitionBundleByBatches(bundle, 6);
-    const collectedFindings: ReviewFinding[] = [];
-    let anySucceeded = false;
-
-    try {
-      for (const window of windows) {
-        const contextPreview = window.items
-          .slice(0, 24)
-          .map(
-            (item) =>
-              `[${item.sourceType}] ${item.filePath ?? item.sourceId} (${item.retrievalReason})\n${item.content.slice(0, 2800)}`,
-          )
-          .join('\n---\n');
-
-        const windowHeader =
-          windows.length > 1
-            ? `Batch Window ${window.windowIndex + 1}/${windows.length} (batches ${window.batchIndices.join(', ')})`
-            : '';
-
-        const result = await this.ai.reasonStructured(
-          {
-            systemPrompt: [
-              'You are a careful code reviewer.',
-              'Return strict JSON matching: { "findings": [{ "dimension": "technical_correctness"|"logic_behavior"|"code_quality"|"test_confidence"|"business_compliance"|"change_risk", "severity": "high"|"medium"|"low"|"info", "confidence": "high"|"medium"|"low", "title": string, "description": string, "whyItMatters": string, "filePath": string, "startLine": number (positive integer, omit if unknown), "explanation": string }] }.',
-              'Only cite filePaths present in the supplied context. Do not invent build/test results.',
-            ].join(' '),
-            userPrompt: [
-              `Context quality: ${bundle.contextQuality}`,
-              `Limitations: ${bundle.limitations.join('; ')}`,
-              windowHeader,
-              understandingSection,
-              `Context items:\n${contextPreview}`,
-            ]
-              .filter(Boolean)
-              .join('\n\n'),
-            maxTokens: 1600,
-            responseFormat: 'json_object',
-          },
-          aiFindingsResponseSchema,
+      const mergedEvidence = [...existing.evidence];
+      for (const ev of candidate.evidence) {
+        const dup = mergedEvidence.some(
+          (e) =>
+            e.filePath === ev.filePath &&
+            e.startLine === ev.startLine &&
+            e.sourceType === ev.sourceType,
         );
-
-        if (!result) {
-          continue;
+        if (!dup) {
+          mergedEvidence.push(ev);
         }
-        anySucceeded = true;
-
-        const validated: ReviewFinding[] = (result.data.findings ?? [])
-          .filter((f) => knownFiles.has(f.filePath))
-          .map((f, idx) => ({
-            id: `ai:${bundle.headCommitSha}:w${window.windowIndex}:${idx}:${f.filePath}`,
-            dimension: f.dimension,
-            classification: 'potential_concern',
-            severity: f.severity,
-            confidence: f.confidence,
-            title: f.title,
-            description: f.description,
-            whyItMatters: f.whyItMatters,
-            evidence: [
-              {
-                sourceType: 'ai_context_review',
-                filePath: f.filePath,
-                startLine: f.startLine ?? undefined,
-                explanation: f.explanation,
-              },
-            ],
-            origin: 'ai_reasoned',
-          }));
-
-        collectedFindings.push(...validated);
       }
 
-      if (!anySucceeded) {
-        return {
-          aiFindings: [],
-          aiUsed: false,
-          aiFailure: {
-            stage: 'ai_reasoning',
-            code: 'AI_INVALID_RESPONSE',
-            message:
-              'AI provider returned unparseable or schema-invalid output; deterministic results preserved.',
-            occurredAt: new Date().toISOString(),
-          },
-          aiLimitation:
-            'AI reasoning returned an invalid response and was omitted; deterministic checks remain preserved.',
-        };
-      }
-
-      return { aiFindings: collectedFindings, aiUsed: true };
-    } catch (err) {
-      const code =
-        err instanceof AppError
-          ? err.code
-          : err instanceof Error && err.name === 'TimeoutError'
-            ? 'AI_PROVIDER_TIMEOUT'
-            : 'AI_REASONING_ERROR';
-      const message =
-        err instanceof Error ? err.message : 'AI reasoning failed unexpectedly';
-      return {
-        aiFindings: [],
-        aiUsed: false,
-        aiFailure: {
-          stage: 'ai_reasoning',
-          code,
-          message,
-          occurredAt: new Date().toISOString(),
-        },
-        aiLimitation:
-          'AI reasoning failed and was omitted from this evaluation; deterministic checks remain preserved.',
+      consolidated[existingIdx] = {
+        ...existing,
+        classification:
+          existing.classification === 'confirmed_finding' ||
+          candidate.classification === 'confirmed_finding'
+            ? 'confirmed_finding'
+            : existing.classification,
+        severity: keepCandidateSeverity ? candidate.severity : existing.severity,
+        confidence: keepCandidateConfidence
+          ? candidate.confidence
+          : existing.confidence,
+        focusArea: existing.focusArea ?? candidate.focusArea,
+        suggestedFix: existing.suggestedFix ?? candidate.suggestedFix,
+        verificationQuestion:
+          existing.verificationQuestion ?? candidate.verificationQuestion,
+        evidence: mergedEvidence,
       };
     }
+
+    return consolidated;
   }
 
   private buildChangeSummary(
@@ -363,18 +281,50 @@ export class DecisionEngineService {
     };
   }
 
-  private deduplicateFindings(findings: ReviewFinding[]): ReviewFinding[] {
-    const seen = new Set<string>();
-    const result: ReviewFinding[] = [];
-    for (const f of findings) {
-      const primary = f.evidence[0];
-      const key = `${f.dimension}|${f.title}|${primary?.filePath ?? ''}|${primary?.startLine ?? ''}`;
-      if (!seen.has(key)) {
-        seen.add(key);
-        result.push(f);
-      }
+  private areOverlappingFindings(a: ReviewFinding, b: ReviewFinding): boolean {
+    const evA = a.evidence[0];
+    const evB = b.evidence[0];
+    if (
+      evA?.filePath &&
+      evB?.filePath &&
+      evA.filePath === evB.filePath &&
+      evA.startLine &&
+      evB.startLine &&
+      Math.abs(evA.startLine - evB.startLine) <= 3 &&
+      (a.dimension === b.dimension || this.titleOverlap(a.title, b.title) >= 0.5)
+    ) {
+      return true;
     }
-    return result;
+
+    return (
+      a.dimension === b.dimension &&
+      (evA?.filePath ?? '') === (evB?.filePath ?? '') &&
+      (evA?.startLine ?? null) === (evB?.startLine ?? null) &&
+      this.titleOverlap(a.title, b.title) >= 0.85
+    );
+  }
+
+  private titleOverlap(titleA: string, titleB: string): number {
+    const wordsA = new Set(
+      titleA
+        .toLowerCase()
+        .split(/[^a-z0-9]+/)
+        .filter((w) => w.length >= 3),
+    );
+    const wordsB = new Set(
+      titleB
+        .toLowerCase()
+        .split(/[^a-z0-9]+/)
+        .filter((w) => w.length >= 3),
+    );
+    if (wordsA.size === 0 || wordsB.size === 0) {
+      return titleA.toLowerCase() === titleB.toLowerCase() ? 1 : 0;
+    }
+    let intersection = 0;
+    for (const w of wordsA) {
+      if (wordsB.has(w)) intersection += 1;
+    }
+    return intersection / Math.min(wordsA.size, wordsB.size);
   }
 
   private applyCalibrations(

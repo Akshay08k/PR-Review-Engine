@@ -503,4 +503,285 @@ describe('Phase 7 — Decision Engine Evaluation, Evidence & Blocker Override', 
       'Case-sensitive Hr vs HR role claim mismatch.',
     ]);
   });
+
+  it('A4: runs multi-focus behavioral reasoning passes with impact and feedback notes, deduplicates overlapping findings, and preserves suggestedFix and verificationQuestion', async () => {
+    const { BehavioralReasoningService } = await import(
+      '../src/modules/decision-engine/behavioral-reasoning.service'
+    );
+
+    const seenPrompts: string[] = [];
+    const ai = {
+      isAvailable: () => true,
+      reasonStructured: jest.fn(async (req: AiReasoningRequest) => {
+        seenPrompts.push(req.userPrompt);
+        if (req.systemPrompt.includes('technical change understanding')) {
+          return {
+            provider: 'openai_compatible',
+            model: 'mock-a4',
+            data: {
+              technicalSummary: 'Updates role claim and resignation query sorting.',
+              inferredIntent: 'Allow HR and Admin roles and fetch latest resignation.',
+              intentAlignment: 'aligned',
+              intentAlignmentRationale: 'Matches PR change.',
+              modifiedContracts: [],
+              importantChanges: [
+                {
+                  title: 'Update ResignationController role claim',
+                  filePath: 'src/service.ts',
+                  summary: 'Changes role attribute from Hr to HR,Admin.',
+                },
+              ],
+              riskHypotheses: ['Role claim mismatch between HR and Hr.'],
+              knowledgeGaps: [],
+            },
+          };
+        }
+        if (req.systemPrompt.includes('security, and data-integrity')) {
+          return {
+            provider: 'openai_compatible',
+            model: 'mock-a4',
+            data: {
+              findings: [
+                {
+                  focusArea: 'security_authorization',
+                  dimension: 'technical_correctness',
+                  severity: 'high',
+                  confidence: 'medium',
+                  title: 'Role claim casing changed from Hr to HR,Admin',
+                  description:
+                    'Role checks are case-sensitive in ASP.NET Core; tokens with Hr may now get 403.',
+                  whyItMatters: 'Authorized HR users could be locked out at runtime.',
+                  suggestedFix:
+                    'Verify JWT role claim normalization or support canonical role policies.',
+                  verificationQuestion:
+                    'Do issued JWT tokens emit Role = "HR" or "Hr"?',
+                  filePath: 'src/service.ts',
+                  startLine: 10,
+                  explanation: 'Diff changes [Authorize(Roles = "Hr")] to "HR,Admin".',
+                },
+                {
+                  focusArea: 'data_integrity',
+                  dimension: 'logic_behavior',
+                  severity: 'medium',
+                  confidence: 'medium',
+                  title: 'Ordering only on CreatedAt may be non-deterministic',
+                  description: 'Tie-breaking uses no secondary key.',
+                  whyItMatters: 'Two rows with equal timestamps may return an older record.',
+                  suggestedFix:
+                    'Chain .ThenByDescending(r => r.Id) before .FirstOrDefaultAsync().',
+                  verificationQuestion:
+                    'Can two resignation records share the same CreatedAt timestamp?',
+                  filePath: 'src/service.ts',
+                  startLine: 20,
+                  explanation: 'OrderByDescending(r => r.CreatedAt).FirstOrDefaultAsync()',
+                },
+              ],
+            },
+          };
+        }
+        return {
+          provider: 'openai_compatible',
+          model: 'mock-a4',
+          data: {
+            findings: [
+              {
+                focusArea: 'caller_contract_compatibility',
+                dimension: 'logic_behavior',
+                severity: 'high',
+                confidence: 'high',
+                title: 'Same-day resignation records lack deterministic Id tie-breaker',
+                description:
+                  'Downstream callers expecting latest status may receive wrong row on equal timestamps.',
+                whyItMatters: 'Callers display stale resignation status when ties occur.',
+                suggestedFix:
+                  'Order by CreatedAt descending, then Id descending in GetByEmployeeIdAsync.',
+                verificationQuestion:
+                  'Does ResignationService assume the newest Id wins?',
+                filePath: 'src/service.ts',
+                startLine: 22,
+                explanation: 'Caller ResignationService reads FirstOrDefaultAsync result.',
+              },
+            ],
+          },
+        };
+      }),
+    } as unknown as AiService;
+
+    const bundle = makeBundle({
+      items: [
+        {
+          ...makeBundle().items[0],
+          content: [
+            '@@ -10,1 +10,1 @@',
+            '+[Authorize(Roles = "HR,Admin")]',
+            '+OrderByDescending(r => r.CreatedAt).FirstOrDefaultAsync()',
+          ].join('\n'),
+        },
+        {
+          id: 'caller-1',
+          sourceType: 'caller',
+          sourceId: 'c1',
+          filePath: 'src/resignation.service.ts',
+          explicitOrInferred: 'inferred',
+          retrievalReason: 'Direct caller of GetByEmployeeIdAsync',
+          commitSha: 'abcdef1234567',
+          reliability: 'high',
+          priorityScore: 90,
+          estimatedTokens: 30,
+          content: 'const latest = await repo.GetByEmployeeIdAsync(id);',
+        },
+      ],
+    });
+
+    const impactReport = {
+      repositoryId: 'repo-1',
+      headCommitSha: 'abcdef1234567',
+      maxDepth: 2,
+      changedFiles: ['src/service.ts'],
+      changedSymbols: ['GetByEmployeeIdAsync'],
+      impactedItems: [
+        {
+          filePath: 'src/resignation.service.ts',
+          component: 'src',
+          impactScore: 80,
+          impactLevel: 'high' as const,
+          distance: 1,
+          isTestFile: false,
+          reasons: ['direct_caller' as const],
+          evidence: [],
+          explanation: 'Calls GetByEmployeeIdAsync',
+        },
+      ],
+      impactedTests: [],
+      affectedComponents: ['src'],
+      summary: {
+        changedFilesCount: 1,
+        impactedFilesCount: 1,
+        impactedTestsCount: 0,
+        affectedComponentsCount: 1,
+        highImpactCount: 1,
+        mediumImpactCount: 0,
+        lowImpactCount: 0,
+      },
+    };
+
+    const feedbackLearning = {
+      listActiveCalibrations: jest.fn(async () => []),
+      listRecentFeedbackNotes: jest.fn(async () => [
+        '[rejected security:role] Verify JWT claim casing first',
+      ]),
+    };
+
+    const service = new DecisionEngineService(
+      ai,
+      {} as ContextEngineService,
+      {} as ImpactAnalysisService,
+      feedbackLearning as unknown as ConstructorParameters<
+        typeof DecisionEngineService
+      >[3],
+      new ChangeUnderstandingService(ai),
+      new BehavioralReasoningService(ai),
+    );
+
+    const res = await service.evaluate({
+      contextBundle: bundle,
+      impactReport,
+    });
+
+    expect(res.aiUsed).toBe(true);
+    expect(seenPrompts.some((p) => p.includes('src/resignation.service.ts'))).toBe(true);
+    expect(
+      seenPrompts.some((p) =>
+        p.includes('[rejected security:role] Verify JWT claim casing first'),
+      ),
+    ).toBe(true);
+
+    const aiFindings = res.findings.filter((f) => f.origin === 'ai_reasoned');
+    // Line 20 (data_integrity) and line 22 (caller_contract_compatibility) are within <=3 lines on src/service.ts and share dimension logic_behavior -> merged
+    expect(aiFindings).toHaveLength(2);
+    const mergedOrderFinding = aiFindings.find(
+      (f) => f.evidence[0]?.startLine === 20 || f.evidence[0]?.startLine === 22,
+    );
+    expect(mergedOrderFinding).toBeDefined();
+    expect(mergedOrderFinding?.severity).toBe('high');
+    expect(mergedOrderFinding?.evidence.length).toBeGreaterThanOrEqual(2);
+    expect(mergedOrderFinding?.suggestedFix).toBeTruthy();
+    expect(mergedOrderFinding?.verificationQuestion).toBeTruthy();
+    expect(
+      aiFindings.some((f) => f.focusArea === 'security_authorization'),
+    ).toBe(true);
+  });
+
+  it('A4: preserves Pass A findings when Pass B throws a provider error', async () => {
+    const { BehavioralReasoningService } = await import(
+      '../src/modules/decision-engine/behavioral-reasoning.service'
+    );
+    const ai = {
+      isAvailable: () => true,
+      reasonStructured: jest.fn(async (req: AiReasoningRequest) => {
+        if (req.systemPrompt.includes('security, and data-integrity')) {
+          return {
+            provider: 'openai_compatible',
+            model: 'mock-a4',
+            data: {
+              findings: [
+                {
+                  focusArea: 'security_authorization',
+                  dimension: 'technical_correctness',
+                  severity: 'high',
+                  confidence: 'medium',
+                  title: 'Missing ownership check in endpoint',
+                  description:
+                    'Any authenticated user may query another employee record.',
+                  whyItMatters: 'Unauthorized PII disclosure across employees.',
+                  suggestedFix:
+                    'Enforce User.FindFirst("employeeId") == employeeId.',
+                  verificationQuestion:
+                    'Is employeeId validated inside the handler?',
+                  filePath: 'src/service.ts',
+                  startLine: 5,
+                  explanation:
+                    'Route accepts employeeId without comparing token claim.',
+                },
+              ],
+            },
+          };
+        }
+        throw new Error('rate limit exceeded');
+      }),
+    } as unknown as AiService;
+
+    const behavioral = new BehavioralReasoningService(ai);
+    const bundle = makeBundle({
+      items: [
+        makeBundle().items[0],
+        {
+          id: 'caller-1',
+          sourceType: 'caller',
+          sourceId: 'c1',
+          filePath: 'src/caller.ts',
+          explicitOrInferred: 'inferred',
+          retrievalReason: 'Caller',
+          commitSha: 'abcdef1234567',
+          reliability: 'high',
+          priorityScore: 85,
+          estimatedTokens: 20,
+          content: 'greet();',
+        },
+      ],
+    });
+
+    const out = await behavioral.analyze({
+      bundle,
+      feedbackNotes: [],
+    });
+
+    expect(out.aiUsed).toBe(true);
+    expect(out.aiFindings).toHaveLength(1);
+    expect(out.aiFindings[0].focusArea).toBe('security_authorization');
+    expect(out.aiFindings[0].suggestedFix).toContain('employeeId');
+    expect(out.aiFindings[0].verificationQuestion).toContain('employeeId');
+    expect(out.aiFailures).toHaveLength(1);
+    expect(out.aiFailures[0].message).toContain('rate limit exceeded');
+  });
 });
