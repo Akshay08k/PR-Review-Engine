@@ -284,14 +284,27 @@ export class DecisionEngineService {
   private areOverlappingFindings(a: ReviewFinding, b: ReviewFinding): boolean {
     const evA = a.evidence[0];
     const evB = b.evidence[0];
+    if (a.origin === 'deterministic' && b.origin === 'deterministic') {
+      return (
+        a.id === b.id ||
+        (a.dimension === b.dimension &&
+          a.title === b.title &&
+          (evA?.filePath ?? '') === (evB?.filePath ?? '') &&
+          (evA?.startLine ?? null) === (evB?.startLine ?? null))
+      );
+    }
+
+    const sameFileNearLine =
+      Boolean(evA?.filePath && evB?.filePath && evA.filePath === evB.filePath) &&
+      Boolean(evA?.startLine && evB?.startLine) &&
+      Math.abs((evA?.startLine ?? 0) - (evB?.startLine ?? 0)) <= 3;
+
     if (
-      evA?.filePath &&
-      evB?.filePath &&
-      evA.filePath === evB.filePath &&
-      evA.startLine &&
-      evB.startLine &&
-      Math.abs(evA.startLine - evB.startLine) <= 3 &&
-      (a.dimension === b.dimension || this.titleOverlap(a.title, b.title) >= 0.5)
+      sameFileNearLine &&
+      ((a.origin === 'ai_reasoned' &&
+        b.origin === 'ai_reasoned' &&
+        a.dimension === b.dimension) ||
+        this.titleOverlap(a.title, b.title) >= 0.45)
     ) {
       return true;
     }

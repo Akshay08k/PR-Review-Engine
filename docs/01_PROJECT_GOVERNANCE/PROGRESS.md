@@ -7,8 +7,8 @@
 **Stage:** Product-Alignment Implementation (`Build → Observe → Evaluate → Refine → Integrate`)  
 **Historical Implementation Baseline:** `Phase 0`–`Phase 11` are `Verified` (`docs/DEVELOPMENT_ROADMAP.md`; notably `Phase 1` Repository Intelligence Foundation and `Phase 2` Code Understanding are `Verified`, through `Phase 11` Security & Reliability; `Phase 12` is `Ready`). The application has a functioning end-to-end persistence, Git diff, syntax-indexing, workflow, and UI baseline.  
 **Product Reality Review (`2026-12-25`):** Audit documented in `docs/PRODUCT_REALITY_REVIEW.md` identified major intelligence, AI change-understanding, high-signal context, evidence-verification, and scoring-honesty gaps.  
-**Active Track (`docs/PRODUCT_ALIGNMENT_ROADMAP.md`):** `Product-Alignment Track` (`A1`, `A2`, `A3` are `Verified`)  
-**Next Active Milestone:** `A4 — Deep Behavioral Reasoning & Suggested Fixes` (`Ready` — implementation `Not Started`)  
+**Active Track (`docs/PRODUCT_ALIGNMENT_ROADMAP.md`):** `Product-Alignment Track` (`A1`, `A2`, `A3`, `A4` are `Verified`)  
+**Next Active Milestone:** `A5 — Evidence Verification & Confidence Calibration` (`Ready` — implementation `Not Started`)  
 **Last updated:** 2026-12-27
 
 ---
@@ -46,9 +46,9 @@
 
 - **Historical foundational status (Phases 0–11):** Application code (`app/backend/`, `app/frontend/`), migrations (`001`–`009`), and tests (`21/21` Jest suites, Angular Karma/Jasmine `3/3`) are verified as technical baseline.
 - **Product-Alignment Track (`docs/PRODUCT_ALIGNMENT_ROADMAP.md`):**
-  - **Completed:** `A1` (`Verified`), `A2` (`Verified`), `A3 — High-Signal Context Assembly` (`Verified`)
-  - **Next active milestone:** `A4 — Deep Behavioral Reasoning & Suggested Fixes` (`Ready`; `Not Started`)
-  - **Upcoming alignment milestones:** `A5`, `A6` (`Not Started`)
+  - **Completed:** `A1` (`Verified`), `A2` (`Verified`), `A3 — High-Signal Context Assembly` (`Verified`), `A4 — Deep Behavioral Reasoning & Suggested Fixes` (`Verified`)
+  - **Next active milestone:** `A5 — Evidence Verification & Confidence Calibration` (`Ready`; `Not Started`)
+  - **Upcoming alignment milestone:** `A6` (`Not Started`)
   - **Deferred infrastructure/scale phases:** `Phase 12 — Performance and Scalability` (`Ready` in `docs/DEVELOPMENT_ROADMAP.md`), `Phase 13 — Release and Deployment` (`Not Started`)
 - **Audited baseline limitations (`docs/PRODUCT_REALITY_REVIEW.md`):**
   - Foundational modules work technically, but AI is disabled by default (`AI_PROVIDER=none`), change understanding/suggested fixes are missing, `100/100` defaults inflate unverified dimensions (`HRMS PR #1` scored `91/100 Approve With Comments` with zero tests/AI), AI findings lack line/snippet verification, and dependency proximity is conflated with behavioral impact.
@@ -94,6 +94,12 @@
 ---
 
 ## Update log
+
+### 2026-12-27 — Milestone A4 Verified (`Deep Behavioral Reasoning & Suggested Fixes`)
+
+- **Discussed / Worked on:** Implemented Milestone `A4` across `DecisionEngine` (`behavioral-reasoning.service.ts`, `decision-engine.types.ts`, `decision-engine.service.ts`), `FeedbackLearningService.listRecentFeedbackNotes`, and the Angular findings dashboard (`api.models.ts`, `pr-review-dashboard.component.html`, `pr-review-dashboard.component.spec.ts`).
+- **Implemented:** Multi-focus hypothesis-driven AI reasoning (`impl_security_data` + `caller_contract_tests`) across multi-batch rollover windows consuming `AiChangeUnderstanding`, high-signal context, `ImpactAnalysisReport`, and recent repository feedback notes; semantic finding overlap consolidation (`semanticDeduplicateFindings`); and `focusArea`, `suggestedFix`, and `verificationQuestion` fields on `ReviewFinding` rendered in finding cards.
+- **Verified:** Backend `typecheck`, `lint`, `build`, and all `21` Jest suites (`50 passed`), Angular production build and Karma tests (`3/3`), and live Docker `gemini-3.5-flash-lite` review on `HRMS PR #1` (`d6616c91-9257-47ca-95b0-581d9315ca96`, `aiUsed: true`, `partialFailures: []`, 5 multi-focus AI findings with concrete `suggestedFix` and `verificationQuestion` covering `ResignationsController` role expansion, `ResignationRepository.GetByEmployeeIdAsync` ordering/multi-row selection, `GetByIdAsync` eager-load parity, frontend date serialization, and role test gaps). `A5` is now `Ready` (`Not Started`).
 
 ### 2026-12-27 — Milestone A3 Verified (`High-Signal Context Assembly`)
 

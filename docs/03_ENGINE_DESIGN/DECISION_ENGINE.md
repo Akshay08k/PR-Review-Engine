@@ -112,9 +112,9 @@ Do not invent final weights, score thresholds, or approval rules.
 
 ---
 
-## 9. Evaluation honesty, recommendation rules, and hybrid intelligence (`Product-Alignment Target — Planned`)
+## 9. Evaluation honesty, recommendation rules, and hybrid intelligence (`Product-Alignment Track — A1/A2/A4 Verified; A5 Ready`)
 
-The `2026-12-25` Product Reality Review (`docs/PRODUCT_REALITY_REVIEW.md`) identified critical gaps in the Phase 7 implementation (`scoring-model.ts`, `decision-engine.service.ts`): unevaluated `technical_correctness`, `logic_behavior`, and `code_quality` dimensions currently default to `100/100` (`evaluated`), AI reasoning is a single disabled-by-default prompt without `impactReport`, and AI line/snippet claims lack deterministic verification. The following requirements govern **Milestones A1–A5** in `docs/PRODUCT_ALIGNMENT_ROADMAP.md` (`Planned` / `Ready`, not yet implemented):
+The `2026-12-25` Product Reality Review (`docs/PRODUCT_REALITY_REVIEW.md`) identified critical gaps in the original Phase 7 baseline (`scoring-model.ts`, `decision-engine.service.ts`), which are being addressed incrementally through **Milestones A1–A6** in `docs/PRODUCT_ALIGNMENT_ROADMAP.md` (`A1`–`A4` `Verified`, `A5` `Ready`):
 
 ### Evaluation honesty (`Verified — Milestone A1`)
 - No evidence is **not** evidence of correctness.
@@ -129,9 +129,9 @@ The `2026-12-25` Product Reality Review (`docs/PRODUCT_REALITY_REVIEW.md`) ident
 - Insufficient verification coverage must lead to `needs_review` when approval (`approve` / `approve_with_comments`) cannot be justified by actual executed checks or verified reasoning.
 - Aggregate scores must never override critical blockers.
 
-### Hybrid intelligence pipeline (`Planned — Milestones A2, A4, A5`)
+### Hybrid intelligence pipeline (`A2` & `A4` Verified; `A5` Ready)
 - **Deterministic checks** establish verifiable build, test, and static facts.
-- **AI reasoning** synthesizes PR change understanding and reasons contextually over diffs, retrieved repository context, and behavioral impact (`ImpactAnalysisReport`).
-- **Evidence verification** deterministically checks file existence, line ranges, snippets, and symbols against actual source code at the commit before publishing or escalating AI findings.
-- **Finding consolidation** deduplicates and ranks deterministic and verified AI findings without silencing genuine defects.
+- **AI reasoning (`ChangeUnderstandingService` + `BehavioralReasoningService`)** synthesizes PR change understanding and runs multi-focus hypothesis-driven passes (`impl_security_data`, `caller_contract_tests`) over diffs, retrieved repository context, behavioral impact (`ImpactAnalysisReport`), and repository feedback precedent, returning `focusArea`, `suggestedFix`, and `verificationQuestion`.
+- **Evidence verification (`Milestone A5 — Ready`)** will deterministically check file existence, line ranges, snippets, and symbols against actual source code at the commit before publishing or escalating AI findings.
+- **Finding consolidation (`semanticDeduplicateFindings`)** deduplicates overlapping findings and ranks deterministic and AI findings without silencing genuine defects.
 - **Final recommendations** explain both supporting evidence and explicit verification limitations.

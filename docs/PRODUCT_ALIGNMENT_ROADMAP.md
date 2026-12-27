@@ -9,8 +9,8 @@
 ## Current Tracking Summary
 
 - **Overall Current Track:** `Product-Alignment Track`
-- **Next Active Milestone:** `A4 — Deep Behavioral Reasoning & Suggested Fixes` (`Ready`, `Not Started`)
-- **Completed Alignment Milestones:** `A1` (`Verified` `2026-12-25`), `A2` (`Verified` `2026-12-27`), `A3` (`Verified` `2026-12-27`)
+- **Next Active Milestone:** `A5 — Evidence Verification & Confidence Calibration` (`Ready`, `Not Started`)
+- **Completed Alignment Milestones:** `A1` (`Verified` `2026-12-25`), `A2` (`Verified` `2026-12-27`), `A3` (`Verified` `2026-12-27`), `A4` (`Verified` `2026-12-27`)
 - **Reference Acceptance Benchmark:** `HRMS PR #1` (`9cf971834dd5850dcfc1c2fd5ea8a45097614bb2` — *"Made Resignation Dynamic"*)
 - **Last Updated:** `2026-12-27`
 
@@ -23,8 +23,8 @@
 | **A1** | Epistemic Honesty & Graceful Degradation | Phase 0–11 Baseline | `Verified` |
 | **A2** | AI-Powered Change Understanding | A1 | `Verified` |
 | **A3** | High-Signal Context Assembly | A2 | `Verified` |
-| **A4** | Deep Behavioral Reasoning & Suggested Fixes | A2, A3 | `Ready` (`Not Started`) |
-| **A5** | Evidence Verification & Confidence Calibration | A4 | `Not Started` |
+| **A4** | Deep Behavioral Reasoning & Suggested Fixes | A2, A3 | `Verified` (`2026-12-27`) |
+| **A5** | Evidence Verification & Confidence Calibration | A4 | `Ready` (`Not Started`) |
 | **A6** | Reviewer Experience & Asynchronous Workflow | A1–A5 | `Not Started` |
 
 ---
@@ -176,7 +176,7 @@ Replace the single catch-all AI prompt with focused, hypothesis-driven behaviora
 - Defect-fixture integration tests (authorization regression, contract break, null edge case) + live LLM review of `HRMS PR #1`.
 
 ### 8. Status
-`Ready` (`Not Started`)
+`Verified` (`2026-12-27`) — Implemented `BehavioralReasoningService` (`impl_security_data` + `caller_contract_tests` passes consuming `AiChangeUnderstanding`, high-signal context batches, `ImpactAnalysisReport`, and `FeedbackLearningService` notes), extended `ReviewFinding` with `focusArea`, `suggestedFix`, and `verificationQuestion`, added semantic overlap deduplication (`semanticDeduplicateFindings`), and rendered suggestions/verification questions in the Angular UI. Verified via backend Jest (`21/21` suites, `50 passed`), Angular build & Karma (`3/3`), and live Docker Gemini `HRMS PR #1` review returning 5 multi-focus findings including role authorization scope and `ResignationRepository` ordering/eager-load findings.
 
 ---
 
@@ -209,7 +209,7 @@ Deterministically verify every AI-generated finding against actual repository so
 - Adversarial mocked-AI verification test suite + full backend Jest suite.
 
 ### 8. Status
-`Not Started`
+`Ready` (`Not Started`)
 
 ---
 
