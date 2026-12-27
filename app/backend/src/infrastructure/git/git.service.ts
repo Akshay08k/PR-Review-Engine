@@ -192,6 +192,127 @@ export class GitService {
   }
 
   /**
+   * Searches tracked files at an exact commit SHA using git grep (commit-pinned, never working tree).
+   */
+  async searchTextAtRevision(
+    repoPath: string,
+    commitSha: string,
+    options: {
+      query: string;
+      caseSensitive?: boolean;
+      glob?: string;
+      maxResults?: number;
+    },
+  ): Promise<
+    Array<{
+      filePath: string;
+      line: number;
+      column: number;
+      lineText: string;
+    }>
+  > {
+    if (!options.query) {
+      return [];
+    }
+    const safePath = this.validateRepoPath(repoPath);
+    const safeSha = assertSafeGitRef(commitSha);
+    const maxResults = Math.min(Math.max(options.maxResults ?? 100, 1), 500);
+
+    const args = [
+      '-C',
+      safePath,
+      'grep',
+      '-n',
+      '-F',
+      '-z',
+      '--max-count',
+      String(maxResults),
+    ];
+    if (!options.caseSensitive) {
+      args.push('-i');
+    }
+    args.push('-e', options.query, safeSha, '--');
+    if (options.glob) {
+      const cleanGlob = options.glob.trim();
+      if (cleanGlob.startsWith('-')) {
+        throw new AppError(
+          `Invalid search glob: ${options.glob}`,
+          'INVALID_PAYLOAD',
+          HttpStatus.BAD_REQUEST,
+        );
+      }
+      args.push(`:(glob)${cleanGlob}`);
+    }
+
+    try {
+      const { stdout } = await execFileAsync('git', args, {
+        encoding: 'utf8',
+        maxBuffer: MAX_BUFFER_BYTES,
+      });
+      const matches: Array<{
+        filePath: string;
+        line: number;
+        column: number;
+        lineText: string;
+      }> = [];
+      const shaPrefix = `${safeSha}:`;
+      const queryNeedle = options.caseSensitive
+        ? options.query
+        : options.query.toLowerCase();
+
+      for (const rawLine of stdout.split(/\r?\n/)) {
+        if (!rawLine) {
+          continue;
+        }
+        const firstNul = rawLine.indexOf('\0');
+        if (firstNul === -1) {
+          continue;
+        }
+        const secondNul = rawLine.indexOf('\0', firstNul + 1);
+        if (secondNul === -1) {
+          continue;
+        }
+        const refAndPath = rawLine.slice(0, firstNul);
+        const lineStr = rawLine.slice(firstNul + 1, secondNul);
+        const lineText = rawLine.slice(secondNul + 1);
+        const filePath = refAndPath.startsWith(shaPrefix)
+          ? refAndPath.slice(shaPrefix.length)
+          : refAndPath;
+        const lineNumber = Number(lineStr) || 0;
+        const haystack = options.caseSensitive
+          ? lineText
+          : lineText.toLowerCase();
+        const colIdx = haystack.indexOf(queryNeedle);
+
+        matches.push({
+          filePath: filePath.replace(/\\/g, '/'),
+          line: lineNumber,
+          column: colIdx >= 0 ? colIdx + 1 : 1,
+          lineText,
+        });
+
+        if (matches.length >= maxResults) {
+          break;
+        }
+      }
+
+      return matches;
+    } catch (err) {
+      const exitCode = (err as { code?: number | string }).code;
+      if (exitCode === 1) {
+        return [];
+      }
+      const message =
+        err instanceof Error ? err.message : 'Git revision search failed';
+      throw new AppError(
+        `Git grep failed: ${message}`,
+        'GIT_COMMAND_FAILED',
+        HttpStatus.BAD_REQUEST,
+      );
+    }
+  }
+
+  /**
    * Extracts structured unified diffs between baseSha and headSha using two-dot diff.
    */
   async diffRevisions(

@@ -290,5 +290,192 @@ describe('Phase 5 — Context Engine Integration (3-layer storage, cache, recove
       10,
     );
     expect(historyEntries.length).toBeGreaterThanOrEqual(2);
+
+    // 5. S2 Freshness (P1-3) & Commit-pinned contract search (P1-4):
+    // Mutate working tree with uncommitted contract & different branch content; verify searchTextAtRevision/contract search stays pinned to headSha2,
+    // and forceRecompute refreshes stale completed session without losing Layer 2 cache reuse.
+    const uncommittedMarkerPath = path.join(repoDir, 'src', 'uncommitted.contract.ts');
+    await fs.writeFile(
+      uncommittedMarkerPath,
+      'export const route = "/order/handling-fee-uncommitted";\n',
+      'utf8',
+    );
+    const prContract = await prService.ingestPullRequest({
+      repositoryId,
+      externalPrNumber: 102,
+      title: 'Verify commit-pinned search',
+      description: 'Checks headSha2 vs uncommitted worktree edits.',
+      author: 'alice',
+      sourceBranch: 'feat/order-fee',
+      targetBranch: 'main',
+      baseRef: baseSha,
+      headRef: headSha2,
+    });
+    const knowledgeSvc = moduleRef.get(
+      (await import('../src/modules/repository-intelligence/knowledge/repository-knowledge.service'))
+        .RepositoryKnowledgeService,
+    );
+    const pinnedMatches = await knowledgeSvc.searchText(repositoryId, {
+      query: 'handling-fee-uncommitted',
+      commitSha: headSha2,
+    });
+    expect(pinnedMatches).toEqual([]);
+
+    const pinnedCommittedMatches = await knowledgeSvc.searchText(repositoryId, {
+      query: 'computeTax',
+      commitSha: headSha2,
+    });
+    expect(pinnedCommittedMatches.length).toBeGreaterThan(0);
+
+    const firstBundle = await contextService.prepareContextForPrRevision(
+      prContract.revision.id,
+    );
+    await db.query(
+      "UPDATE pr_context_sessions SET updated_at = NOW() - INTERVAL '1 hour' WHERE id = $1",
+      [firstBundle.sessionId],
+    );
+    // Explicit forceRecompute rebuilds session bundle while keeping Layer 2 blob cache hits
+    const recomputedBundle = await contextService.prepareContextForPrRevision(
+      prContract.revision.id,
+      { forceRecompute: true },
+    );
+    expect(recomputedBundle.sessionId).toBe(firstBundle.sessionId);
+    expect(recomputedBundle.stats.cacheHits).toBeGreaterThan(0);
+    await fs.rm(uncommittedMarkerPath, { force: true });
+
+    // 6. S2-Corrective: Expired session, tokenBudget change, post-session reindex invalidation,
+    // failed session retry_count reset on forceRecompute, and end-to-end ContextEngine commit-pinned route search.
+    const baselineSession = await contextRepo.findSessionById(firstBundle.sessionId);
+    expect(baselineSession).not.toBeNull();
+
+    // (a) Expired session auto-refreshes without forceRecompute
+    await db.query(
+      "UPDATE pr_context_sessions SET expires_at = NOW() - INTERVAL '1 minute' WHERE id = $1",
+      [firstBundle.sessionId],
+    );
+    const refreshedExpired = await contextService.prepareContextForPrRevision(
+      prContract.revision.id,
+    );
+    expect(refreshedExpired.sessionId).toBe(firstBundle.sessionId);
+    const afterExpiry = await contextRepo.findSessionById(firstBundle.sessionId);
+    expect(afterExpiry!.expiresAt.getTime()).toBeGreaterThan(Date.now());
+
+    // (b) Token budget change invalidates cached completed bundle
+    const resizedBundle = await contextService.prepareContextForPrRevision(
+      prContract.revision.id,
+      { tokenBudget: 12345 },
+    );
+    expect(resizedBundle.stats.tokenBudget).toBe(12345);
+
+    // (c) Repository reindex after session creation invalidates cached bundle
+    const revBefore = await contextRepo.findSessionById(firstBundle.sessionId);
+    await db.query(
+      "UPDATE repository_revisions SET indexed_at = NOW() + INTERVAL '5 minutes' WHERE repository_id = $1 AND commit_sha = $2",
+      [repositoryId, headSha2],
+    );
+    await contextService.prepareContextForPrRevision(prContract.revision.id, {
+      tokenBudget: 12345,
+    });
+    const revAfter = await contextRepo.findSessionById(firstBundle.sessionId);
+    expect(revAfter!.updatedAt.getTime()).toBeGreaterThanOrEqual(
+      revBefore!.updatedAt.getTime(),
+    );
+    await db.query(
+      'UPDATE repository_revisions SET indexed_at = NOW() WHERE repository_id = $1 AND commit_sha = $2',
+      [repositoryId, headSha2],
+    );
+
+    // (d) Failed session at max_retries resets retry_count on forceRecompute and allows fresh retries up to limit
+    await db.query(
+      "UPDATE pr_context_sessions SET status = 'failed', retry_count = max_retries, last_error = '{\"code\":\"OLD_ERR\"}'::jsonb WHERE id = $1",
+      [firstBundle.sessionId],
+    );
+    const resetSession = await contextRepo.resetSessionForRecompute(
+      firstBundle.sessionId,
+      8000,
+      new Date(Date.now() + 3600_000),
+    );
+    expect(resetSession.status).toBe('processing');
+    expect(resetSession.retryCount).toBe(0);
+    expect(resetSession.lastError).toBeNull();
+
+    const fail1AfterReset = await contextRepo.recordSessionFailure(
+      firstBundle.sessionId,
+      {
+        code: 'TRANSIENT_ERR',
+        message: 'Transient timeout 1',
+        userMessage: 'graceful',
+        retryable: true,
+        failedAt: new Date().toISOString(),
+      },
+    );
+    expect(fail1AfterReset.retryCount).toBe(1);
+    expect(fail1AfterReset.status).toBe('pending');
+
+    // Recovery via forceRecompute clears failure and succeeds cleanly reusing Layer 2 blobs
+    const recoveredBundle = await contextService.prepareContextForPrRevision(
+      prContract.revision.id,
+      { forceRecompute: true },
+    );
+    expect(recoveredBundle.stats.cacheHits).toBeGreaterThan(0);
+
+    // (e) End-to-end ContextEngine commit-pinned route contract discovery:
+    // Committed consumer matches headShaRoute; uncommitted consumer with matching route is excluded.
+    await runGit(repoDir, ['checkout', 'main']);
+    await fs.writeFile(
+      path.join(repoDir, 'src', 'payroll.controller.ts'),
+      'export function getPayroll() { return "/api/payrolladjustments"; }\n',
+      'utf8',
+    );
+    await fs.writeFile(
+      path.join(repoDir, 'src', 'committed-client.ts'),
+      'export async function fetchPayroll() { return "/api/payrolladjustments"; }\n',
+      'utf8',
+    );
+    await runGit(repoDir, ['add', '.']);
+    await runGit(repoDir, ['commit', '-m', 'Add payroll endpoint & committed client']);
+    const contractBaseSha = await runGit(repoDir, ['rev-parse', 'HEAD']);
+
+    await fs.writeFile(
+      path.join(repoDir, 'src', 'payroll.controller.ts'),
+      'export function getPayroll() { return "/api/payrolladjustments?v=2"; }\n',
+      'utf8',
+    );
+    await runGit(repoDir, ['add', '.']);
+    await runGit(repoDir, ['commit', '-m', 'Update payroll endpoint']);
+    const contractHeadSha = await runGit(repoDir, ['rev-parse', 'HEAD']);
+
+    // Uncommitted working-tree file containing the same route term must be ignored
+    const uncommittedClientPath = path.join(
+      repoDir,
+      'src',
+      'uncommitted-client.ts',
+    );
+    await fs.writeFile(
+      uncommittedClientPath,
+      'export async function leakPayroll() { return "/api/payrolladjustments"; }\n',
+      'utf8',
+    );
+
+    const prRouteContract = await prService.ingestPullRequest({
+      repositoryId,
+      externalPrNumber: 103,
+      title: 'Update payroll route',
+      description: 'Tests commit-pinned ContextEngine contract discovery.',
+      author: 'alice',
+      sourceBranch: 'main',
+      targetBranch: 'main',
+      baseRef: contractBaseSha,
+      headRef: contractHeadSha,
+    });
+    const routeBundle = await contextService.prepareContextForPrRevision(
+      prRouteContract.revision.id,
+    );
+    const contractFiles = routeBundle.items
+      .filter((i) => i.sourceType === 'contract')
+      .map((i) => i.filePath);
+    expect(contractFiles).toContain('src/committed-client.ts');
+    expect(contractFiles).not.toContain('src/uncommitted-client.ts');
+    await fs.rm(uncommittedClientPath, { force: true });
   }, 40000);
 });

@@ -81,10 +81,13 @@ export class PrReviewApiService {
     );
   }
 
-  enqueueReview(prRevisionId: string): Observable<ReviewJobRecord> {
+  enqueueReview(
+    prRevisionId: string,
+    options?: { forceRecompute?: boolean },
+  ): Observable<ReviewJobRecord> {
     return this.http.post<ReviewJobRecord>(
       `${this.baseUrl}/reviews/enqueue/${prRevisionId}`,
-      {},
+      options ?? {},
     );
   }
 

@@ -133,12 +133,12 @@ The `2026-12-25` Product Reality Review (`docs/PRODUCT_REALITY_REVIEW.md`) ident
 - **Deterministic checks** establish verifiable build, test, and static facts.
 - **AI reasoning (`ChangeUnderstandingService` + `BehavioralReasoningService`)** synthesizes PR change understanding and runs multi-focus hypothesis-driven passes (`impl_security_data`, `caller_contract_tests`) over diffs, retrieved repository context, behavioral impact (`ImpactAnalysisReport`), and repository feedback precedent, returning `focusArea`, `suggestedFix`, and `verificationQuestion`.
 - **Evidence verification (`FindingEvidenceVerifier` — Milestone `A5` Verified)** deterministically verifies file existence (`headCommitSha` / `baseCommitSha`), line bounds, whitespace-normalized snippets (`redactSecrets`), and indexed AST/Roslyn symbols before findings enter scoring or persistence, rejecting fabricated claims, downgrading weak matches, and promoting verified high-confidence `critical` blockers.
-- **Finding consolidation (`semanticDeduplicateFindings`)** deduplicates overlapping findings and ranks deterministic and verified AI findings without silencing genuine defects.
+- **Finding consolidation & feedback isolation (`semanticDeduplicateFindings` + `extractRuleKey` — `A5` Verified; `S2` `Partially Verified`):** Consolidates overlapping deterministic and AI findings (including `det-tests-missing` paired with AI missing-test variants via shared `MISSING_TEST_PATTERN` while preserving AI `suggestedFix` and `verificationQuestion`) using semantic root-cause overlap (`areSemanticallyOverlapping`) so distinct findings within 3 lines stay separate. AI feedback rule keys are scoped as `ai:<passName>:<focusArea>:<category>`, legacy `'ai'` rows are excluded from actionable `noisyRules` recommendations, and legacy `'ai'` keys never silence unrelated rules.
 - **Final recommendations** explain both supporting evidence and explicit verification limitations.
 
 ---
 
-## 10. Post-A6 Stabilization Requirements (`S1 — Decision Integrity`, `Verified` `2026-12-27`)
+## 10. Post-A6 Stabilization Requirements (`S1` `Verified`, `S2` `Partially Verified` `2026-12-27`)
 
 Following the `2026-12-27` audit (`docs/POST_A6_SYSTEM_PRODUCT_ACCEPTANCE_AUDIT.md`), **Milestone S1** is implemented and verified (`scoring-model.ts`, `decision-engine.service.ts`, `decision-engine.types.ts`, Angular `pr-review-dashboard`):
 

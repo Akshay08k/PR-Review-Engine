@@ -15,13 +15,138 @@ import {
 
 const PROTECTED_RULE_PREFIXES = ['det-secret', 'det-check'];
 
+export interface RuleKeyMetadata {
+  focusArea?: string | null;
+  dimension?: string | null;
+  title?: string | null;
+  passName?: string | null;
+}
+
+const TEST_MODIFIER =
+  '(?:matching|automated|unit|integration|regression|e2e|functional|sufficient|any|adequate|associated|corresponding|related|new|existing|meaningful)\\s+';
+
+export const MISSING_TEST_PATTERN = new RegExp(
+  `\\b(?:missing|no|lack(?:s|ing)?|without|absent|insufficient)\\s+(?:${TEST_MODIFIER}){0,4}tests?(?:\\s+coverage)?\\b|\\b(?:untested|test\\s+gap|missing\\s+test\\s+coverage)\\b`,
+  'i',
+);
+
+const AI_CATEGORY_MATCHERS: Array<{ category: string; pattern: RegExp }> = [
+  {
+    category: 'missing_tests',
+    pattern: MISSING_TEST_PATTERN,
+  },
+  {
+    category: 'authorization',
+    pattern:
+      /\b(auth|authoriz|permission|role|tenant|access\s+control|privilege|forbidden|unauthenticated|ownership)\b/i,
+  },
+  {
+    category: 'null_safety',
+    pattern:
+      /\b(null|undefined|nullref|nullpointer|missing\s+check|guard|optional)\b/i,
+  },
+  {
+    category: 'concurrency_ordering',
+    pattern:
+      /\b(race|concurren|deadlock|async|await|order|firstordefault|latest|sorting)\b/i,
+  },
+  {
+    category: 'data_integrity',
+    pattern:
+      /\b(transaction|integrity|duplicate|stale|cache|corrupt|validation|sanitiz)\b/i,
+  },
+  {
+    category: 'contract_compatibility',
+    pattern:
+      /\b(contract|dto|schema|endpoint|route|signature|payload|caller|breaking)\b/i,
+  },
+  {
+    category: 'error_handling',
+    pattern: /\b(exception|catch|timeout|retry|error\s+handling|fallback)\b/i,
+  },
+  {
+    category: 'security',
+    pattern: /\b(secret|credential|password|token|injection|xss|csrf|sql)\b/i,
+  },
+];
+
+const TOPIC_STOP_WORDS = new Set([
+  'the',
+  'and',
+  'for',
+  'with',
+  'from',
+  'into',
+  'when',
+  'that',
+  'this',
+  'missing',
+  'potential',
+  'without',
+  'issue',
+  'check',
+  'in',
+  'on',
+  'of',
+  'to',
+]);
+
+export function classifyAiFindingCategory(meta?: RuleKeyMetadata): string {
+  const title = meta?.title?.trim() ?? '';
+  if (title) {
+    for (const matcher of AI_CATEGORY_MATCHERS) {
+      if (matcher.pattern.test(title)) {
+        return matcher.category;
+      }
+    }
+    const topicTokens = title
+      .toLowerCase()
+      .split(/[^a-z0-9]+/)
+      .filter((t) => t.length >= 3 && !TOPIC_STOP_WORDS.has(t))
+      .slice(0, 3);
+    if (topicTokens.length > 0) {
+      return topicTokens.join('_').slice(0, 40);
+    }
+  }
+  return meta?.focusArea?.trim() || meta?.dimension?.trim() || 'general';
+}
+
 /**
- * Extracts a stable rule key from a finding identifier (e.g. "det-log:src/a.ts:10" -> "det-log").
+ * Extracts a granular, stable rule key from a finding identifier and optional finding metadata.
+ * Deterministic rules preserve prefix identity (e.g. "det-log:src/a.ts:10" -> "det-log").
+ * AI findings are scoped to pass + focusArea + finding category so rejecting one AI finding
+ * never suppresses unrelated AI findings repository-wide.
  */
-export function extractRuleKey(findingId: string): string {
+export function extractRuleKey(
+  findingId: string,
+  meta?: RuleKeyMetadata,
+): string {
   const parts = findingId.split(':');
   if (parts[0] === 'det-check' && parts[1]) {
     return `${parts[0]}:${parts[1]}`;
+  }
+  if (parts[0] === 'ai') {
+    const hasPassSegment =
+      parts.length >= 6 && /^w\d+$/.test(parts[3] ?? '');
+    const rawPass = hasPassSegment
+      ? parts[2]
+      : parts[2] && !/^\d+$/.test(parts[2])
+        ? parts[2]
+        : 'general';
+    const passName = (meta?.passName?.trim() || rawPass || 'general').replace(
+      /[^a-zA-Z0-9_-]/g,
+      '_',
+    );
+    const focus = (
+      meta?.focusArea?.trim() ||
+      meta?.dimension?.trim() ||
+      'general'
+    ).replace(/[^a-zA-Z0-9_-]/g, '_');
+    const findingType = classifyAiFindingCategory(meta).replace(
+      /[^a-zA-Z0-9_-]/g,
+      '_',
+    );
+    return `ai:${passName}:${focus}:${findingType}`;
   }
   return parts[0] || findingId;
 }
@@ -65,7 +190,7 @@ export class FeedbackLearningService {
       revision.id,
       params.findingId,
     );
-    const ruleKey = extractRuleKey(params.findingId);
+    const ruleKey = extractRuleKey(params.findingId, meta ?? undefined);
 
     const saved = await this.repo.upsertFeedback({
       prRevisionId: revision.id,
@@ -185,8 +310,10 @@ export class FeedbackLearningService {
       const isProtected = PROTECTED_RULE_PREFIXES.some((prefix) =>
         ruleKey.startsWith(prefix),
       );
+      const isLegacyCoarseAi = ruleKey === 'ai';
       if (
         !isProtected &&
+        !isLegacyCoarseAi &&
         totalCount >= minSamples &&
         rejectionRate >= rejectionThreshold
       ) {

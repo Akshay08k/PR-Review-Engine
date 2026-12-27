@@ -93,6 +93,8 @@ export class FeedbackLearningRepository {
     dimension?: string;
     severity?: string;
     classification?: string;
+    focusArea?: string;
+    title?: string;
   } | null> {
     const res = await this.database.query<{
       findings: Array<{
@@ -100,6 +102,8 @@ export class FeedbackLearningRepository {
         dimension?: string;
         severity?: string;
         classification?: string;
+        focusArea?: string;
+        title?: string;
       }>;
     }>('SELECT findings FROM pr_reviews WHERE pr_revision_id = $1', [
       prRevisionId,

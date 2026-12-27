@@ -266,5 +266,11 @@ describe('Phase 8 — End-to-End Review Workflow (PostgreSQL Jobs + All 4 Engine
     expect(attempt2.job?.status).toBe('completed');
     expect(attempt2.job?.attempts).toBe(2);
     expect(attempt2.review?.status).toBe('completed');
+
+    // 4. S2-Corrective: Automatic recomputation on existing review rerun vs retry skip
+    const prepareSpy = jest.spyOn(contextEngine, 'prepareContextForPrRevision');
+    await orchestrator.executeReview(revId2);
+    expect(prepareSpy).toHaveBeenCalledWith(revId2, { forceRecompute: true });
+    prepareSpy.mockRestore();
   }, 45000);
 });

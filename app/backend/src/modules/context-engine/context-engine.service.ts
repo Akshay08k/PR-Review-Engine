@@ -130,7 +130,27 @@ export class ContextEngineService {
         expiresAt,
       );
     } else if (session.status === 'completed' && session.contextBundle) {
-      return session.contextBundle;
+      const expired = session.expiresAt.getTime() <= Date.now();
+      const budgetChanged =
+        session.contextBundle.stats?.tokenBudget !== tokenBudget;
+      const freshness = await this.knowledge.checkFreshness(
+        repository.id,
+        revision.headCommitSha,
+      );
+      const reindexedAfterSession = Boolean(
+        freshness.indexedAt &&
+          freshness.indexedAt.getTime() > session.updatedAt.getTime(),
+      );
+
+      if (expired || budgetChanged || reindexedAfterSession) {
+        session = await this.contextRepo.resetSessionForRecompute(
+          session.id,
+          tokenBudget,
+          expiresAt,
+        );
+      } else {
+        return session.contextBundle;
+      }
     } else if (session.status === 'failed') {
       throw new AppError(
         GRACEFUL_FAILURE_MESSAGE,
@@ -639,6 +659,7 @@ export class ContextEngineService {
         try {
           const matches = await this.knowledge.searchText(params.repositoryId, {
             query: routeTerm,
+            commitSha: params.headCommitSha,
             maxResults: 12,
           });
           for (const m of matches) {

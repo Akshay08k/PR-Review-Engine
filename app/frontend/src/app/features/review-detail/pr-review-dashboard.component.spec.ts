@@ -310,7 +310,9 @@ describe('PrReviewDashboardComponent', () => {
     const rerunBtn = el.querySelector('.top-bar .btn-secondary') as HTMLButtonElement;
     rerunBtn.click();
     fixture.detectChanges();
-    expect(mockApi.enqueueReview).toHaveBeenCalledWith('pr-rev-1');
+    expect(mockApi.enqueueReview).toHaveBeenCalledWith('pr-rev-1', {
+      forceRecompute: true,
+    });
     expect(mockApi.watchReviewJob).toHaveBeenCalledWith('job-rev-1');
 
     const acceptBtn = el.querySelector('.feedback-buttons .btn-success') as HTMLButtonElement;

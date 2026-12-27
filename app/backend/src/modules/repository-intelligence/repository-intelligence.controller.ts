@@ -189,6 +189,7 @@ export class RepositoryIntelligenceController {
     @Param('id') id: string,
     @Query('q') q = '',
     @Query('glob') glob?: string,
+    @Query('commitSha') commitSha?: string,
   ): Promise<TextSearchMatch[]> {
     if (!q.trim()) {
       throw new AppError(
@@ -197,6 +198,6 @@ export class RepositoryIntelligenceController {
         HttpStatus.BAD_REQUEST,
       );
     }
-    return this.knowledge.searchText(id, { query: q, glob });
+    return this.knowledge.searchText(id, { query: q, glob, commitSha });
   }
 }

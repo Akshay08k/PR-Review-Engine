@@ -184,5 +184,124 @@ describe('Phase 10 — Feedback Analytics & Controlled Calibration (PostgreSQL +
     expect(
       uncalibratedReview.findings.some((f) => f.id.startsWith('det-log:')),
     ).toBe(true);
+
+    // 5. S2-Corrective: End-to-end PostgreSQL AI feedback lifecycle & legacy bare 'ai' exclusion
+    const contractFindingId = `ai:${headShas[2]}:caller_contract_tests:w0:0:src/app.ts`;
+    const authFindingId = `ai:${headShas[2]}:impl_security_data:w0:0:src/app.ts`;
+    const aiFindingsPayload = [
+      {
+        id: contractFindingId,
+        dimension: 'logic_behavior',
+        classification: 'potential_concern',
+        severity: 'medium',
+        confidence: 'medium',
+        focusArea: 'caller_contract_compatibility',
+        title: 'DTO payload mismatch across endpoint',
+        description: 'Response key differs.',
+        whyItMatters: 'Client break.',
+        evidence: [{ sourceType: 'ai_caller_contract_tests', filePath: 'src/app.ts', startLine: 1, explanation: 'Mismatch' }],
+        origin: 'ai_reasoned',
+      },
+      {
+        id: authFindingId,
+        dimension: 'technical_correctness',
+        classification: 'potential_concern',
+        severity: 'high',
+        confidence: 'high',
+        focusArea: 'security_authorization',
+        title: 'Missing employee ownership check',
+        description: 'Endpoint exposes other records.',
+        whyItMatters: 'Unauthorized read.',
+        evidence: [{ sourceType: 'ai_impl_security_data', filePath: 'src/app.ts', startLine: 1, explanation: 'No check' }],
+        origin: 'ai_reasoned',
+      },
+    ];
+    await db.query(
+      'UPDATE pr_reviews SET findings = $2::jsonb WHERE pr_revision_id = $1',
+      [revIds[2], JSON.stringify(aiFindingsPayload)],
+    );
+
+    const savedAiFeedback = await feedbackLearning.recordFeedback({
+      prRevisionId: revIds[2],
+      findingId: contractFindingId,
+      action: 'rejected',
+      comment: 'Intentional v2 DTO rename',
+      reviewer: 'lead-dev',
+    });
+    expect(savedAiFeedback.ruleKey).toBe(
+      'ai:caller_contract_tests:caller_contract_compatibility:contract_compatibility',
+    );
+
+    // Insert 3 legacy bare 'ai' feedback rows -> must NOT appear in noisyRules recommendations
+    for (let k = 0; k < 3; k++) {
+      await db.query(
+        `
+        INSERT INTO review_feedback (
+          pr_revision_id, repository_id, finding_id, rule_key, dimension, severity, classification, action, comment, reviewer
+        )
+        VALUES ($1, $2, $3, 'ai', 'logic_behavior', 'medium', 'potential_concern', 'rejected', 'legacy row', 'legacy-user')
+        ON CONFLICT (pr_revision_id, finding_id) DO NOTHING
+        `,
+        [revIds[k], repo.id, `ai:legacy:${k}:src/app.ts`],
+      );
+    }
+
+    const aiReport = await feedbackLearning.analyzeRepositoryFeedback(repo.id, {
+      minSamples: 1,
+      rejectionThreshold: 0.6,
+    });
+    expect(aiReport.noisyRules.some((r) => r.ruleKey === 'ai')).toBe(false);
+    expect(
+      aiReport.noisyRules.some(
+        (r) =>
+          r.ruleKey ===
+          'ai:caller_contract_tests:caller_contract_compatibility:contract_compatibility',
+      ),
+    ).toBe(true);
+
+    const appliedAi = await feedbackLearning.applyRecommendedCalibrations(
+      repo.id,
+      { minSamples: 1, rejectionThreshold: 0.6 },
+    );
+    expect(appliedAi.some((c) => c.ruleKey === 'ai')).toBe(false);
+    expect(
+      appliedAi.some(
+        (c) =>
+          c.ruleKey ===
+          'ai:caller_contract_tests:caller_contract_compatibility:contract_compatibility',
+      ),
+    ).toBe(true);
+
+    const decisionSvc = moduleRef.get(
+      (await import('../src/modules/decision-engine/decision-engine.service'))
+        .DecisionEngineService,
+    );
+    const activeCalibrations = await feedbackLearning.listActiveCalibrations(
+      repo.id,
+    );
+    expect(
+      activeCalibrations.some(
+        (c) =>
+          c.ruleKey ===
+          'ai:caller_contract_tests:caller_contract_compatibility:contract_compatibility',
+      ),
+    ).toBe(true);
+
+    const calibratedResult = (
+      decisionSvc as unknown as {
+        applyCalibrations: (
+          findings: unknown[],
+          rules: typeof activeCalibrations,
+        ) => { calibratedFindings: Array<{ id: string }> };
+      }
+    ).applyCalibrations(aiFindingsPayload, activeCalibrations);
+    expect(
+      calibratedResult.calibratedFindings.some(
+        (f) => f.id === contractFindingId,
+      ),
+    ).toBe(false);
+    expect(
+      calibratedResult.calibratedFindings.some((f) => f.id === authFindingId),
+    ).toBe(true);
   }, 60000);
 });

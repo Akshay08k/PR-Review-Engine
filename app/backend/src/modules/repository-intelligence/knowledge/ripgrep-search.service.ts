@@ -25,6 +25,7 @@ export interface RipgrepSearchOptions {
   caseSensitive?: boolean;
   glob?: string;
   maxResults?: number;
+  commitSha?: string;
 }
 
 @Injectable()

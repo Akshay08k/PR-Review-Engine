@@ -6,7 +6,7 @@
 
 - **Historical Technical Baseline (`Phase 0`–`Phase 13`):** `Phase 0`–`Phase 11` are `Verified`; `Phase 12 — Performance and Scalability` is `Ready`. This document remains intact as the historical implementation record of foundational technical phases.
 - **Product-Alignment Track (`docs/PRODUCT_ALIGNMENT_ROADMAP.md`):** Established following the `2026-12-25` audit (`docs/PRODUCT_REALITY_REVIEW.md`). Historical milestone records stand at `A1`–`A5` `Verified` and `A6` `Testing`.
-- **Post-A6 Stabilization Track (`S1`–`S6` in `docs/PRODUCT_ALIGNMENT_ROADMAP.md`):** Initiated after the `2026-12-27` audit (`docs/POST_A6_SYSTEM_PRODUCT_ACCEPTANCE_AUDIT.md`, commit `dd2b38d`). **Completed:** `S1 — Decision Integrity` (`Verified` `2026-12-27`). **Next Active Milestone:** `S2 — Feedback and Context Correctness` (`Ready`, `Not Started`) prior to `Phase 12` & `Phase 13`.
+- **Post-A6 Stabilization Track (`S1`–`S6` in `docs/PRODUCT_ALIGNMENT_ROADMAP.md`):** Initiated after the `2026-12-27` audit (`docs/POST_A6_SYSTEM_PRODUCT_ACCEPTANCE_AUDIT.md`, commit `dd2b38d`). **Completed:** `S1 — Decision Integrity` (`Verified` `2026-12-27`). **Active:** `S2 — Feedback and Context Correctness` (`Partially Verified` `2026-12-27` — automated suite `58/58` verified; live `HRMS PR #1` Pass B awaiting AI provider recovery). `S3`–`S6` `Not Started` prior to `Phase 12` & `Phase 13`.
 - **Product Readiness Principle:**
   - Historical phases (`Phase 0`–`13`) track foundational technical implementation.
   - Product-Alignment milestones (`A1`–`A6`) track the remaining intelligence, behavioral reasoning, evidence-verification, and epistemic-honesty gaps.

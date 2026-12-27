@@ -46,6 +46,7 @@ export interface PersistedPrReviewRecord {
 export interface ExecuteReviewOptions {
   deterministicChecks?: DeterministicCheckInput[];
   includeImpactAnalysis?: boolean;
+  forceRecompute?: boolean;
 }
 
 export type FeedbackAction = 'accepted' | 'rejected' | 'corrected';

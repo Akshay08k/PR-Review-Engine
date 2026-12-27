@@ -2,8 +2,10 @@ import { Injectable, Optional } from '@nestjs/common';
 import { AiService } from '../../infrastructure/ai/ai.service';
 import { ContextEngineService } from '../context-engine/context-engine.service';
 import {
+  classifyAiFindingCategory,
   extractRuleKey,
   FeedbackLearningService,
+  MISSING_TEST_PATTERN,
 } from '../feedback-learning/feedback-learning.service';
 import { CalibrationRuleRecord } from '../feedback-learning/feedback-learning.types';
 import { ImpactAnalysisService } from '../impact-analysis/impact-analysis.service';
@@ -242,14 +244,22 @@ export class DecisionEngineService {
       }
 
       const existing = consolidated[existingIdx];
-      const keepCandidateSeverity =
-        SEVERITY_RANK[candidate.severity] > SEVERITY_RANK[existing.severity];
-      const keepCandidateConfidence =
-        CONFIDENCE_RANK[candidate.confidence] >
-        CONFIDENCE_RANK[existing.confidence];
+      const keepCandidateAsBase =
+        existing.origin === 'ai_reasoned' &&
+        candidate.origin === 'deterministic' &&
+        this.isMissingTestFinding(existing) &&
+        this.isMissingTestFinding(candidate);
+      const primary = keepCandidateAsBase ? candidate : existing;
+      const secondary = keepCandidateAsBase ? existing : candidate;
 
-      const mergedEvidence = [...existing.evidence];
-      for (const ev of candidate.evidence) {
+      const keepSecondarySeverity =
+        SEVERITY_RANK[secondary.severity] > SEVERITY_RANK[primary.severity];
+      const keepSecondaryConfidence =
+        CONFIDENCE_RANK[secondary.confidence] >
+        CONFIDENCE_RANK[primary.confidence];
+
+      const mergedEvidence = [...primary.evidence];
+      for (const ev of secondary.evidence) {
         const dup = mergedEvidence.some(
           (e) =>
             e.filePath === ev.filePath &&
@@ -262,20 +272,20 @@ export class DecisionEngineService {
       }
 
       consolidated[existingIdx] = {
-        ...existing,
+        ...primary,
         classification:
-          existing.classification === 'confirmed_finding' ||
-          candidate.classification === 'confirmed_finding'
+          primary.classification === 'confirmed_finding' ||
+          secondary.classification === 'confirmed_finding'
             ? 'confirmed_finding'
-            : existing.classification,
-        severity: keepCandidateSeverity ? candidate.severity : existing.severity,
-        confidence: keepCandidateConfidence
-          ? candidate.confidence
-          : existing.confidence,
-        focusArea: existing.focusArea ?? candidate.focusArea,
-        suggestedFix: existing.suggestedFix ?? candidate.suggestedFix,
+            : primary.classification,
+        severity: keepSecondarySeverity ? secondary.severity : primary.severity,
+        confidence: keepSecondaryConfidence
+          ? secondary.confidence
+          : primary.confidence,
+        focusArea: primary.focusArea ?? secondary.focusArea,
+        suggestedFix: primary.suggestedFix ?? secondary.suggestedFix,
         verificationQuestion:
-          existing.verificationQuestion ?? candidate.verificationQuestion,
+          primary.verificationQuestion ?? secondary.verificationQuestion,
         evidence: mergedEvidence,
       };
     }
@@ -333,18 +343,32 @@ export class DecisionEngineService {
       );
     }
 
+    if (
+      this.isMissingTestFinding(a) &&
+      this.isMissingTestFinding(b) &&
+      this.haveOverlappingEvidenceFiles(a, b)
+    ) {
+      return true;
+    }
+
     const sameFileNearLine =
       Boolean(evA?.filePath && evB?.filePath && evA.filePath === evB.filePath) &&
       Boolean(evA?.startLine && evB?.startLine) &&
       Math.abs((evA?.startLine ?? 0) - (evB?.startLine ?? 0)) <= 3;
 
-    if (
-      sameFileNearLine &&
-      ((a.origin === 'ai_reasoned' &&
-        b.origin === 'ai_reasoned' &&
-        a.dimension === b.dimension) ||
-        this.titleOverlap(a.title, b.title) >= 0.45)
-    ) {
+    if (sameFileNearLine && this.areSemanticallyOverlapping(a, b)) {
+      return true;
+    }
+
+    const crossSourceSameIssue =
+      a.origin !== b.origin &&
+      Boolean(evA?.filePath && evB?.filePath && evA.filePath === evB.filePath) &&
+      (!evA?.startLine ||
+        !evB?.startLine ||
+        Math.abs(evA.startLine - evB.startLine) <= 3) &&
+      this.hasMeaningfulTitleOverlap(a.title, b.title, 0.5);
+
+    if (crossSourceSameIssue) {
       return true;
     }
 
@@ -356,19 +380,209 @@ export class DecisionEngineService {
     );
   }
 
+  private areSemanticallyOverlapping(
+    a: ReviewFinding,
+    b: ReviewFinding,
+  ): boolean {
+    if (this.hasMeaningfulTitleOverlap(a.title, b.title, 0.45)) {
+      return true;
+    }
+
+    const rootOverlap = this.countSharedRootCauseTokens(a, b);
+    const sameFocusOrUnset =
+      !a.focusArea || !b.focusArea || a.focusArea === b.focusArea;
+
+    if (!sameFocusOrUnset) {
+      return rootOverlap >= 3;
+    }
+
+    const catA = classifyAiFindingCategory({
+      focusArea: a.focusArea,
+      dimension: a.dimension,
+      title: a.title,
+    });
+    const catB = classifyAiFindingCategory({
+      focusArea: b.focusArea,
+      dimension: b.dimension,
+      title: b.title,
+    });
+    const genericBuckets = new Set([
+      'general',
+      'logic_behavior',
+      'technical_correctness',
+      'code_quality',
+    ]);
+
+    if (catA === catB && !genericBuckets.has(catA) && rootOverlap >= 1) {
+      return true;
+    }
+
+    return rootOverlap >= 2;
+  }
+
+  private countSharedRootCauseTokens(
+    a: ReviewFinding,
+    b: ReviewFinding,
+  ): number {
+    const tokensA = this.extractRootCauseTokens(a);
+    const tokensB = this.extractRootCauseTokens(b);
+    let count = 0;
+    for (const token of tokensA) {
+      if (tokensB.has(token)) {
+        count += 1;
+      }
+    }
+    return count;
+  }
+
+  private extractRootCauseTokens(finding: ReviewFinding): Set<string> {
+    const stopWords = new Set([
+      'this',
+      'that',
+      'with',
+      'from',
+      'into',
+      'when',
+      'where',
+      'which',
+      'there',
+      'their',
+      'without',
+      'using',
+      'used',
+      'should',
+      'could',
+      'would',
+      'because',
+      'might',
+      'potential',
+      'missing',
+      'invalid',
+      'change',
+      'changes',
+      'changed',
+      'method',
+      'function',
+      'class',
+      'file',
+      'code',
+      'line',
+      'null',
+      'value',
+      'values',
+      'record',
+      'records',
+      'service',
+      'handler',
+      'endpoint',
+      'return',
+      'returns',
+      'check',
+      'checks',
+      'error',
+      'logic',
+      'data',
+      'may',
+      'not',
+      'are',
+      'for',
+      'the',
+      'and',
+      'caller',
+      'callers',
+      'use',
+      'uses',
+      'new',
+      'old',
+      'can',
+      'has',
+      'had',
+      'was',
+      'via',
+      'one',
+      'two',
+      'all',
+    ]);
+    const text = [
+      finding.title,
+      finding.description,
+      finding.evidence[0]?.explanation ?? '',
+      finding.evidence[0]?.symbolName ?? '',
+    ].join(' ');
+    return new Set(
+      text
+        .toLowerCase()
+        .split(/[^a-z0-9]+/)
+        .filter((w) => w.length >= 3 && !stopWords.has(w)),
+    );
+  }
+
+  private hasMeaningfulTitleOverlap(
+    titleA: string,
+    titleB: string,
+    threshold: number,
+  ): boolean {
+    const wordsA = this.extractTitleWords(titleA);
+    const wordsB = this.extractTitleWords(titleB);
+    if (wordsA.size === 0 || wordsB.size === 0) {
+      return titleA.toLowerCase() === titleB.toLowerCase();
+    }
+    let intersection = 0;
+    for (const w of wordsA) {
+      if (wordsB.has(w)) intersection += 1;
+    }
+    if (intersection < 2 && !(wordsA.size === 1 && wordsB.size === 1)) {
+      return false;
+    }
+    return intersection / Math.min(wordsA.size, wordsB.size) >= threshold;
+  }
+
+  private isMissingTestFinding(finding: ReviewFinding): boolean {
+    if (finding.id.startsWith('det-tests-missing:')) {
+      return true;
+    }
+    if (
+      finding.dimension !== 'test_confidence' &&
+      finding.focusArea !== 'test_confidence'
+    ) {
+      return false;
+    }
+    return MISSING_TEST_PATTERN.test(`${finding.title} ${finding.description}`);
+  }
+
+  private haveOverlappingEvidenceFiles(
+    a: ReviewFinding,
+    b: ReviewFinding,
+  ): boolean {
+    const filesA = new Set(
+      a.evidence.map((e) => e.filePath).filter((p): p is string => Boolean(p)),
+    );
+    const filesB = new Set(
+      b.evidence.map((e) => e.filePath).filter((p): p is string => Boolean(p)),
+    );
+    if (filesA.size === 0 || filesB.size === 0) {
+      return true;
+    }
+    for (const file of filesA) {
+      if (filesB.has(file)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  private extractTitleWords(title: string): Set<string> {
+    return new Set(
+      title
+        .toLowerCase()
+        .split(/[^a-z0-9]+/)
+        .filter((w) => w.length >= 3),
+    );
+  }
+
   private titleOverlap(titleA: string, titleB: string): number {
-    const wordsA = new Set(
-      titleA
-        .toLowerCase()
-        .split(/[^a-z0-9]+/)
-        .filter((w) => w.length >= 3),
-    );
-    const wordsB = new Set(
-      titleB
-        .toLowerCase()
-        .split(/[^a-z0-9]+/)
-        .filter((w) => w.length >= 3),
-    );
+    const wordsA = this.extractTitleWords(titleA);
+    const wordsB = this.extractTitleWords(titleB);
     if (wordsA.size === 0 || wordsB.size === 0) {
       return titleA.toLowerCase() === titleB.toLowerCase() ? 1 : 0;
     }
@@ -403,7 +617,11 @@ export class DecisionEngineService {
         continue;
       }
 
-      const key = extractRuleKey(finding.id);
+      const key = extractRuleKey(finding.id, {
+        focusArea: finding.focusArea,
+        dimension: finding.dimension,
+        title: finding.title,
+      });
       const rule = ruleByKey.get(key);
       if (!rule) {
         calibratedFindings.push(finding);

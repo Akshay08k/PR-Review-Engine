@@ -180,6 +180,7 @@ export class ContextEngineRepository {
       SET status = 'processing',
           token_budget = $2,
           tokens_used = 0,
+          retry_count = 0,
           intermediate_checkpoints = '[]'::jsonb,
           context_bundle = NULL,
           last_error = NULL,

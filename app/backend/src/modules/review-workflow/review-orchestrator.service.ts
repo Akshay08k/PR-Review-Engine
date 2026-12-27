@@ -70,6 +70,7 @@ export class ReviewOrchestratorService {
       payload: {
         deterministicChecks: options?.deterministicChecks ?? [],
         includeImpactAnalysis: options?.includeImpactAnalysis ?? true,
+        forceRecompute: options?.forceRecompute ?? false,
       },
     });
   }
@@ -109,9 +110,14 @@ export class ReviewOrchestratorService {
       revision.headCommitSha,
     );
 
-    // 2. Context Engine assembly (commit-specific session + cache + batching)
+    // 2. Context Engine assembly (commit-specific session + cache + batching; explicit/rerun freshness check)
+    const existingReview = await this.reviewRepo.findByPrRevisionId(revision.id);
+    const shouldForceRecompute =
+      options?.forceRecompute ?? Boolean(existingReview);
     const contextBundle =
-      await this.contextEngine.prepareContextForPrRevision(revision.id);
+      await this.contextEngine.prepareContextForPrRevision(revision.id, {
+        forceRecompute: shouldForceRecompute,
+      });
 
     // 3. Impact Analysis (partial-failure tolerant)
     const partialFailures: PartialFailureRecord[] = [];
@@ -208,12 +214,14 @@ export class ReviewOrchestratorService {
       const payload = job.payload as {
         deterministicChecks?: DeterministicCheckInput[];
         includeImpactAnalysis?: boolean;
+        forceRecompute?: boolean;
       };
       const review = await this.executeReview(
         job.prRevisionId,
         {
           deterministicChecks: payload.deterministicChecks,
           includeImpactAnalysis: payload.includeImpactAnalysis,
+          forceRecompute: payload.forceRecompute,
         },
         job.id,
       );

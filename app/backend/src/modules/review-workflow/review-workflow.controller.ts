@@ -17,6 +17,7 @@ const feedbackSchema = z.object({
 
 const reviewOptionsSchema = z.object({
   includeImpactAnalysis: z.boolean().optional(),
+  forceRecompute: z.boolean().optional(),
   maxAttempts: z.number().int().min(1).max(10).optional(),
   deterministicChecks: z
     .array(

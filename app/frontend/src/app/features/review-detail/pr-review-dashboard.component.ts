@@ -87,8 +87,9 @@ export class PrReviewDashboardComponent implements OnInit {
     if (!this.prRevisionId) return;
     this.rerunning = true;
     this.errorMessage = null;
+    const forceRecompute = !this.reviewMissing && Boolean(this.review);
     this.api
-      .enqueueReview(this.prRevisionId)
+      .enqueueReview(this.prRevisionId, { forceRecompute })
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (job) => {

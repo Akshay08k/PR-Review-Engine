@@ -355,7 +355,7 @@ One category must never substitute for another (e.g., a clean build does not pro
 
 ---
 
-### Milestone S2 — Feedback and Context Correctness (`Ready`, `Not Started`)
+### Milestone S2 — Feedback and Context Correctness (`Partially Verified` `2026-12-27`)
 
 #### 1. Objective
 Ensure reviewer feedback rules and repository context retrieval cannot silently corrupt or contaminate PR review results across reruns or repositories.
@@ -376,7 +376,13 @@ Ensure reviewer feedback rules and repository context retrieval cannot silently 
 - Tests proving reviewed contract context matches the requested `headCommitSha` commit even when the local working tree differs.
 
 #### 5. Status
-`Ready`, `Not Started`.
+`Partially Verified` (`2026-12-27`, awaiting live Pass B AI completion) — Implemented S2 guarantees plus S2 Acceptance Audit corrections:
+1. **AI feedback `ruleKey` isolation (`P0-1`):** Scoped `extractRuleKey` (`feedback-learning.service.ts`, `feedback-learning.repository.ts`, `decision-engine.service.ts`) to `ai:<passName>:<focusArea>:<category>`; excluded bare legacy `'ai'` rows from `noisyRules` calibration recommendations (`analyzeRepositoryFeedback`) and ignored `'ai'` in `applyCalibrations` so legacy or unrelated feedback cannot suppress distinct AI rules.
+2. **Cross-source & same-file deduplication (`P0` fix):** Replaced the blind same-file `<= 3`-line / shared-dimension AI merge rule in `areOverlappingFindings` (`decision-engine.service.ts`) with root-cause semantic overlap (`areSemanticallyOverlapping`, `extractRootCauseTokens`) so distinct findings within 3 lines stay separate while true duplicates and `det-tests-missing` + AI missing-test variants consolidate preserving deterministic IDs and AI remediation guidance. Aligned missing-test classification via shared `MISSING_TEST_PATTERN` (`feedback-learning.service.ts`).
+3. **Context session freshness & retry reset (`P0` fix + `P1-3`):** Fixed `resetSessionForRecompute` (`context-engine.repository.ts`) to reset `retry_count = 0`; added explicit `forceRecompute` propagation across review endpoints/orchestrator/Angular UI plus automatic `expired`, `tokenBudget`, and `reindexedAfterSession` invalidation in `ContextEngineService` while retaining Layer 2 blob cache hits.
+4. **Commit-pinned contract search (`P1-4`):** Added commit-pinned `GitService.searchTextAtRevision` (`git grep -n -F -z` at `headCommitSha`) wired through `RepositoryKnowledgeService.searchText` for `ContextEngineService` contract discovery.
+
+Verified via `tsc --noEmit`, `eslint`, `nest build`, full Jest (`21/21` suites, `58/58` tests covering distinct <=3-line findings, shared missing-test phrases/non-matches, expired/budget/reindex invalidation, `retry_count` reset recovery, automatic review rerun recomputation, PostgreSQL AI feedback lifecycle + legacy `'ai'` exclusion, and end-to-end `ContextEngineService` commit-pinned route contract exclusion), Angular `ng build` + Karma (`3/3`), live Docker `GET /health/ready`, commit-pinned `HRMS` search (`81` matches at `9cf971834d`), and live `HRMS PR #1` rerun (`job 56fed373`: context session recomputed with `46` Layer 2 cache hits; external Gemini provider returned HTTP `503`, so review degraded gracefully to `40/100 needs_review` with deterministic findings preserved). Kept `Partially Verified` strictly because external Gemini `503` prevented live Pass B runtime observation on `HRMS PR #1`.
 
 ---
 
@@ -402,7 +408,7 @@ Make AI behavioral reasoning systematic, risk-traceable, and repeatable across r
 - Evidence traceability checks from hypothesis -> context slice -> finding/question.
 
 #### 5. Status
-`Not Started`.
+`Not Started` (pending full live S2 acceptance).
 
 ---
 

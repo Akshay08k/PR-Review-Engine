@@ -1531,4 +1531,457 @@ describe('Phase 7 — Decision Engine Evaluation, Evidence & Blocker Override', 
     expect(trustedCiPassed.evaluationCoverage.sufficientForApproval).toBe(true);
     expect(trustedCiPassed.recommendation).toBe('approve');
   });
+
+  it('S2: isolates AI feedback calibration by scoped ruleKey and deduplicates overlapping deterministic/AI findings without dropping distinct ones', async () => {
+    const { BehavioralReasoningService } = await import(
+      '../src/modules/decision-engine/behavioral-reasoning.service'
+    );
+    const ai = {
+      isAvailable: () => true,
+      reasonStructured: jest.fn(async (req: AiReasoningRequest) => {
+        if (req.systemPrompt.includes('principal software engineer reviewing PR changes')) {
+          return {
+            provider: 'openai_compatible',
+            model: 'mock-s2',
+            data: {
+              technicalSummary: 'Updates service logic.',
+              inferredIntent: 'Process employee requests.',
+              intentAlignment: 'aligned',
+              intentAlignmentRationale: 'Matches diff.',
+              modifiedContracts: [],
+              importantChanges: [],
+              riskHypotheses: ['Check authorization and error paths.'],
+              knowledgeGaps: [],
+            },
+          };
+        }
+        if (req.systemPrompt.includes('security, and data-integrity')) {
+          return {
+            provider: 'openai_compatible',
+            model: 'mock-s2',
+            data: {
+              findings: [
+                {
+                  focusArea: 'security_authorization',
+                  dimension: 'technical_correctness',
+                  severity: 'high',
+                  confidence: 'high',
+                  title: 'Missing ownership check in endpoint',
+                  description: 'Caller ID is not checked against token claim.',
+                  whyItMatters: 'Unauthorized data access.',
+                  filePath: 'src/service.ts',
+                  startLine: 1,
+                  explanation: 'Line 1 exports service without claim check.',
+                },
+                {
+                  focusArea: 'logic_edge_cases',
+                  dimension: 'logic_behavior',
+                  severity: 'medium',
+                  confidence: 'medium',
+                  title: 'Missing null guard on lookup result',
+                  description: 'Lookup result can be undefined.',
+                  whyItMatters: 'Throws unhandled TypeError.',
+                  filePath: 'src/service.ts',
+                  startLine: 18,
+                  explanation: 'Dereferences lookup result directly.',
+                },
+              ],
+            },
+          };
+        }
+        return {
+          provider: 'openai_compatible',
+          model: 'mock-s2',
+          data: {
+            findings: [
+              {
+                focusArea: 'test_confidence',
+                dimension: 'test_confidence',
+                severity: 'medium',
+                confidence: 'high',
+                title: 'Missing unit tests for service handler',
+                description: 'src/service.ts lacks automated unit tests.',
+                whyItMatters: 'Unverified behavior.',
+                suggestedFix: 'Add Jest tests covering ownership check and null lookup.',
+                verificationQuestion: 'Were manual tests executed?',
+                filePath: 'src/service.ts',
+                startLine: 1,
+                explanation: 'No test file covers service.ts.',
+              },
+              {
+                focusArea: 'caller_contract_compatibility',
+                dimension: 'logic_behavior',
+                severity: 'medium',
+                confidence: 'medium',
+                title: 'Response DTO field rename breaks legacy consumer',
+                description: 'Payload shape changed.',
+                whyItMatters: 'Client deserialization mismatch.',
+                filePath: 'src/service.ts',
+                startLine: 30,
+                explanation: 'Changed output property name.',
+              },
+            ],
+          },
+        };
+      }),
+    } as unknown as AiService;
+
+    const feedbackLearning = {
+      listActiveCalibrations: jest.fn(async () => [
+        // Legacy overly broad key must NOT suppress everything, and suppressing DTO contract rule
+        // must only suppress that scoped category, leaving security + null_safety active!
+        {
+          id: 'cal-legacy',
+          repositoryId: 'repo-1',
+          ruleKey: 'ai',
+          action: 'suppress',
+          reason: 'Legacy overly broad key',
+          sourceMetrics: {},
+          enabled: true,
+          createdAt: new Date(),
+          updatedAt: new Date(),
+        },
+        {
+          id: 'cal-contract',
+          repositoryId: 'repo-1',
+          ruleKey:
+            'ai:caller_contract_tests:caller_contract_compatibility:contract_compatibility',
+          action: 'suppress',
+          reason: 'Intentional v2 DTO migration',
+          sourceMetrics: {},
+          enabled: true,
+          createdAt: new Date(),
+          updatedAt: new Date(),
+        },
+      ]),
+      listRecentFeedbackNotes: jest.fn(async () => []),
+    };
+
+    const bundle: PreparedContextBundle = {
+      sessionId: 'sess-s2',
+      prRevisionId: 'rev-s2',
+      repositoryId: 'repo-1',
+      headCommitSha: 'deadbeefs2',
+      contextQuality: 'limited',
+      limitations: [],
+      items: [
+        {
+          id: 'diff-1',
+          sourceType: 'pr_diff',
+          sourceId: 'src/service.ts',
+          filePath: 'src/service.ts',
+          explicitOrInferred: 'explicit',
+          retrievalReason: 'Changed',
+          commitSha: 'deadbeefs2',
+          reliability: 'high',
+          priorityScore: 100,
+          estimatedTokens: 60,
+          content: [
+            '@@ -1,2 +1,3 @@',
+            '+export function runService(id: string) { return id; }',
+          ].join('\n'),
+        },
+        {
+          id: 'caller-1',
+          sourceType: 'caller',
+          sourceId: 'src/caller.ts',
+          filePath: 'src/caller.ts',
+          explicitOrInferred: 'explicit',
+          retrievalReason: 'Direct caller of runService',
+          commitSha: 'deadbeefs2',
+          reliability: 'high',
+          priorityScore: 80,
+          estimatedTokens: 30,
+          content: 'export function callIt() { return runService("1"); }',
+        },
+      ],
+      checkpoints: [],
+      stats: {
+        totalTokens: 90,
+        tokenBudget: 8000,
+        droppedItemsCount: 0,
+        batchCount: 1,
+        cacheHits: 0,
+        cacheMisses: 1,
+      },
+    };
+
+    const service = new DecisionEngineService(
+      ai,
+      {} as ContextEngineService,
+      {} as ImpactAnalysisService,
+      feedbackLearning as unknown as ConstructorParameters<
+        typeof DecisionEngineService
+      >[3],
+      new ChangeUnderstandingService(ai),
+      new BehavioralReasoningService(ai),
+    );
+
+    const res = await service.evaluate({ contextBundle: bundle });
+
+    // 1. Overlapping missing-test finding (det-tests-missing + AI missing_tests) merged into det-tests-missing while keeping AI fix guidance
+    const missingTestFindings = res.findings.filter(
+      (f) =>
+        f.id.startsWith('det-tests-missing:') ||
+        f.title.includes('Missing unit tests'),
+    );
+    expect(missingTestFindings).toHaveLength(1);
+    expect(missingTestFindings[0].id).toBe('det-tests-missing:deadbeefs2');
+    expect(missingTestFindings[0].suggestedFix).toContain('Add Jest tests');
+
+    // 2. Scoped suppression removed ONLY the DTO contract finding; security_authorization & null_safety in the same file remain!
+    expect(
+      res.findings.some((f) => f.title.includes('Response DTO field rename')),
+    ).toBe(false);
+    expect(
+      res.findings.some((f) => f.title.includes('Missing ownership check')),
+    ).toBe(true);
+    expect(
+      res.findings.some((f) => f.title.includes('Missing null guard')),
+    ).toBe(true);
+    expect(
+      res.limitations.some((l) =>
+        l.includes(
+          'ai:caller_contract_tests:caller_contract_compatibility:contract_compatibility',
+        ),
+      ),
+    ).toBe(true);
+  });
+
+  it('S2-Corrective: preserves distinct AI findings within 3 lines sharing dimension, merges true duplicates, aligns missing-test variants, and is stable across repeated runs', async () => {
+    const { BehavioralReasoningService } = await import(
+      '../src/modules/decision-engine/behavioral-reasoning.service'
+    );
+    const ai = {
+      isAvailable: () => true,
+      reasonStructured: jest.fn(async (req: AiReasoningRequest) => {
+        if (
+          req.systemPrompt.includes('principal software engineer reviewing PR changes')
+        ) {
+          return {
+            provider: 'openai_compatible',
+            model: 'mock-s2-fix',
+            data: {
+              technicalSummary: 'Updates service query and error handling.',
+              inferredIntent: 'Refactor service.',
+              intentAlignment: 'aligned',
+              intentAlignmentRationale: 'Aligned.',
+              modifiedContracts: [],
+              importantChanges: [],
+              riskHypotheses: [],
+              knowledgeGaps: [],
+            },
+          };
+        }
+        if (req.systemPrompt.includes('security, and data-integrity')) {
+          return {
+            provider: 'openai_compatible',
+            model: 'mock-s2-fix',
+            data: {
+              findings: [
+                // Lines 20 and 22: SAME file, <= 3 lines, SAME dimension ('logic_behavior'), DIFFERENT focusArea & root cause -> MUST stay separate
+                {
+                  focusArea: 'logic_edge_cases',
+                  dimension: 'logic_behavior',
+                  severity: 'high',
+                  confidence: 'high',
+                  title: 'Missing null guard on employee lookup',
+                  description: 'Employee lookup returns null when absent.',
+                  whyItMatters: 'Crashes with NullReferenceException.',
+                  filePath: 'src/service.ts',
+                  startLine: 20,
+                  explanation: 'Dereferences result.Id without null guard.',
+                },
+                {
+                  focusArea: 'data_integrity',
+                  dimension: 'logic_behavior',
+                  severity: 'medium',
+                  confidence: 'medium',
+                  title: 'Unbounded query skips pagination limit',
+                  description: 'Queries entire history table into memory without Take().',
+                  whyItMatters: 'OOM risk under large datasets.',
+                  filePath: 'src/service.ts',
+                  startLine: 22,
+                  explanation: 'ToListAsync() called without Take() page cap.',
+                },
+                // Line 40: SAME focusArea & dimension, unrelated root cause to line 42 -> MUST stay separate
+                {
+                  focusArea: 'logic_edge_cases',
+                  dimension: 'logic_behavior',
+                  severity: 'medium',
+                  confidence: 'medium',
+                  title: 'Division by zero when quota denominator is zero',
+                  description: 'Divides remaining balance by quotaDays.',
+                  whyItMatters: 'Produces NaN or Infinity.',
+                  filePath: 'src/service.ts',
+                  startLine: 40,
+                  explanation: 'Arithmetic division lacks zero denominator check.',
+                },
+                {
+                  focusArea: 'logic_edge_cases',
+                  dimension: 'logic_behavior',
+                  severity: 'medium',
+                  confidence: 'medium',
+                  title: 'Silent empty catch hides IO timeout',
+                  description: 'Swallows network timeout exception.',
+                  whyItMatters: 'Masks storage failure.',
+                  filePath: 'src/service.ts',
+                  startLine: 42,
+                  explanation: 'Catch block logs nothing.',
+                },
+                // Genuine duplicate (pair A at line 60)
+                {
+                  focusArea: 'logic_edge_cases',
+                  dimension: 'logic_behavior',
+                  severity: 'medium',
+                  confidence: 'medium',
+                  title: 'Stale cache entry never invalidates after approval update',
+                  description: 'Cache keeps old approval status.',
+                  whyItMatters: 'Stale approval state shown.',
+                  filePath: 'src/service.ts',
+                  startLine: 60,
+                  explanation: 'UpdateStatusAsync skips cache eviction.',
+                },
+              ],
+            },
+          };
+        }
+        return {
+          provider: 'openai_compatible',
+          model: 'mock-s2-fix',
+          data: {
+            findings: [
+              // Genuine duplicate (pair B at line 61) -> MUST consolidate with line 60 and keep suggestedFix
+              {
+                focusArea: 'logic_edge_cases',
+                dimension: 'logic_behavior',
+                severity: 'high',
+                confidence: 'high',
+                title: 'Approval cache entry becomes stale after update',
+                description: 'UpdateStatusAsync leaves cached approval value.',
+                whyItMatters: 'Consumers read stale approval status.',
+                suggestedFix: 'Evict approval cache key inside UpdateStatusAsync.',
+                verificationQuestion: 'Does cache TTL mask stale reads?',
+                filePath: 'src/service.ts',
+                startLine: 61,
+                explanation: 'Missing cache eviction on UpdateStatusAsync.',
+              },
+              // Variant missing-test phrasing ("No automated unit tests") -> MUST merge with det-tests-missing
+              {
+                focusArea: 'test_confidence',
+                dimension: 'test_confidence',
+                severity: 'medium',
+                confidence: 'high',
+                title: 'No automated unit tests for approval update handler',
+                description: 'Lacks test coverage for src/service.ts branches.',
+                whyItMatters: 'Regressions go undetected.',
+                suggestedFix: 'Add unit tests covering null guard, pagination, and cache eviction.',
+                filePath: 'src/service.ts',
+                startLine: 1,
+                explanation: 'No automated tests cover src/service.ts.',
+              },
+            ],
+          },
+        };
+      }),
+    } as unknown as AiService;
+
+    const bundle: PreparedContextBundle = {
+      sessionId: 'sess-s2-fix',
+      prRevisionId: 'rev-s2-fix',
+      repositoryId: 'repo-1',
+      headCommitSha: 'deadbeefs2fix',
+      contextQuality: 'limited',
+      limitations: [],
+      items: [
+        {
+          id: 'diff-1',
+          sourceType: 'pr_diff',
+          sourceId: 'src/service.ts',
+          filePath: 'src/service.ts',
+          explicitOrInferred: 'explicit',
+          retrievalReason: 'Changed',
+          commitSha: 'deadbeefs2fix',
+          reliability: 'high',
+          priorityScore: 100,
+          estimatedTokens: 60,
+          content: '@@ -1,2 +1,3 @@\n+export function runService(id: string) { return id; }',
+        },
+        {
+          id: 'caller-1',
+          sourceType: 'caller',
+          sourceId: 'src/caller.ts',
+          filePath: 'src/caller.ts',
+          explicitOrInferred: 'explicit',
+          retrievalReason: 'Caller',
+          commitSha: 'deadbeefs2fix',
+          reliability: 'high',
+          priorityScore: 80,
+          estimatedTokens: 30,
+          content: 'export function callIt() { return runService("1"); }',
+        },
+      ],
+      checkpoints: [],
+      stats: {
+        totalTokens: 90,
+        tokenBudget: 8000,
+        droppedItemsCount: 0,
+        batchCount: 1,
+        cacheHits: 0,
+        cacheMisses: 1,
+      },
+    };
+
+    const service = new DecisionEngineService(
+      ai,
+      {} as ContextEngineService,
+      {} as ImpactAnalysisService,
+      undefined,
+      new ChangeUnderstandingService(ai),
+      new BehavioralReasoningService(ai),
+    );
+
+    const run1 = await service.evaluate({ contextBundle: bundle });
+    const run2 = await service.evaluate({ contextBundle: bundle });
+
+    // Distinct same-file findings within <=3 lines stay separate
+    expect(
+      run1.findings.some((f) => f.title.includes('Missing null guard')),
+    ).toBe(true);
+    expect(
+      run1.findings.some((f) => f.title.includes('Unbounded query skips pagination')),
+    ).toBe(true);
+    expect(
+      run1.findings.some((f) => f.title.includes('Division by zero')),
+    ).toBe(true);
+    expect(
+      run1.findings.some((f) => f.title.includes('Silent empty catch')),
+    ).toBe(true);
+
+    // Genuine cache-eviction duplicates (lines 60 & 61) consolidated into 1 finding keeping suggestedFix
+    const staleCacheFindings = run1.findings.filter((f) =>
+      f.title.toLowerCase().includes('cache'),
+    );
+    expect(staleCacheFindings).toHaveLength(1);
+    expect(staleCacheFindings[0].severity).toBe('high');
+    expect(staleCacheFindings[0].suggestedFix).toContain('Evict approval cache key');
+
+    // "No automated unit tests" consolidated with det-tests-missing preserving AI fix
+    const missingTests = run1.findings.filter(
+      (f) =>
+        f.id.startsWith('det-tests-missing:') ||
+        f.title.includes('No automated unit tests'),
+    );
+    expect(missingTests).toHaveLength(1);
+    expect(missingTests[0].id).toBe('det-tests-missing:deadbeefs2fix');
+    expect(missingTests[0].suggestedFix).toContain('Add unit tests');
+
+    // Stability across repeated runs
+    expect(run2.findings.map((f) => f.id)).toEqual(
+      run1.findings.map((f) => f.id),
+    );
+    expect(run2.findings.map((f) => f.title)).toEqual(
+      run1.findings.map((f) => f.title),
+    );
+  });
 });

@@ -236,6 +236,13 @@ export class RepositoryKnowledgeService {
     options: RipgrepSearchOptions,
   ): Promise<TextSearchMatch[]> {
     const repo = await this.repoService.getRepositoryOrThrow(repositoryId);
+    if (options.commitSha) {
+      return this.git.searchTextAtRevision(
+        repo.rootPath,
+        options.commitSha,
+        options,
+      );
+    }
     return this.ripgrep.search(repo.rootPath, options);
   }
 
