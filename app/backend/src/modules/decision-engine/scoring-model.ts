@@ -1,4 +1,7 @@
-import { PreparedContextBundle } from '../context-engine/context-engine.types';
+import {
+  ContextQualityTier,
+  PreparedContextBundle,
+} from '../context-engine/context-engine.types';
 import { ImpactAnalysisReport } from '../impact-analysis/impact-analysis.types';
 import {
   DeterministicCheckInput,
@@ -15,6 +18,116 @@ import {
   TestExecutionState,
   TestSuiteDetectionState,
 } from './decision-engine.types';
+
+const SECURITY_AUTH_PATTERN =
+  /\b(authoriz|permission|role|tenant|access\s+control|privilege|ownership|credential|secret|injection|xss|csrf|sql)\b/i;
+const TEST_GAP_PATTERN =
+  /\b(?:missing|no|lack(?:s|ing)?|without|absent|insufficient)\s+(?:(?:matching|automated|unit|integration|regression|e2e|functional|sufficient|any|adequate|associated|corresponding|related|new|existing|meaningful)\s+){0,4}tests?(?:\s+coverage)?\b|\b(?:untested|test\s+gap|missing\s+test\s+coverage)\b/i;
+const BLAST_RADIUS_PATTERN =
+  /\b(blast\s+radius|affected\s+components|transitive|ripple|module\s+scope)\b/i;
+const CODE_STYLE_PATTERN =
+  /\b(console\.log|todo|fixme|lint|unused|formatting|naming)\b/i;
+
+/**
+ * Deterministically normalizes AI-reasoned finding dimensions at the application boundary
+ * so identical findings/evidence cannot shift aggregate scores across arbitrary LLM dimension picks,
+ * and AI cannot route actionable concerns into unevaluated business_compliance under non-rich context.
+ */
+export function resolveCanonicalAiDimension(
+  finding: Pick<
+    ReviewFinding,
+    'origin' | 'classification' | 'dimension' | 'focusArea' | 'title' | 'description'
+  >,
+  contextQuality: ContextQualityTier,
+): EvaluationDimension {
+  if (
+    finding.origin !== 'ai_reasoned' ||
+    finding.classification === 'not_verifiable'
+  ) {
+    return finding.dimension;
+  }
+
+  if (
+    contextQuality === 'rich' &&
+    finding.dimension === 'business_compliance'
+  ) {
+    return 'business_compliance';
+  }
+
+  const combinedText = `${finding.title} ${finding.description}`;
+
+  if (finding.focusArea) {
+    if (finding.focusArea === 'security_authorization') {
+      return 'technical_correctness';
+    }
+    if (
+      finding.focusArea === 'test_confidence' ||
+      TEST_GAP_PATTERN.test(combinedText)
+    ) {
+      return 'test_confidence';
+    }
+    if (finding.focusArea === 'caller_contract_compatibility') {
+      return BLAST_RADIUS_PATTERN.test(combinedText)
+        ? 'change_risk'
+        : 'logic_behavior';
+    }
+    if (
+      finding.focusArea === 'data_integrity' ||
+      finding.focusArea === 'logic_edge_cases'
+    ) {
+      if (
+        finding.dimension === 'code_quality' &&
+        CODE_STYLE_PATTERN.test(combinedText)
+      ) {
+        return 'code_quality';
+      }
+      return 'logic_behavior';
+    }
+  }
+
+  // When no focusArea is supplied, still prevent actionable AI concerns from
+  // escaping into unevaluated business_compliance under non-rich context.
+  if (
+    finding.dimension !== 'technical_correctness' &&
+    finding.dimension !== 'logic_behavior' &&
+    finding.dimension !== 'code_quality' &&
+    finding.dimension !== 'test_confidence' &&
+    finding.dimension !== 'change_risk'
+  ) {
+    if (SECURITY_AUTH_PATTERN.test(combinedText)) {
+      return 'technical_correctness';
+    }
+    if (TEST_GAP_PATTERN.test(combinedText)) {
+      return 'test_confidence';
+    }
+    if (BLAST_RADIUS_PATTERN.test(combinedText)) {
+      return 'change_risk';
+    }
+    if (CODE_STYLE_PATTERN.test(combinedText)) {
+      return 'code_quality';
+    }
+    return 'logic_behavior';
+  }
+
+  return finding.dimension;
+}
+
+export function normalizeAiFindingDimension(
+  finding: ReviewFinding,
+  contextQuality: ContextQualityTier,
+): ReviewFinding {
+  const canonicalDimension = resolveCanonicalAiDimension(
+    finding,
+    contextQuality,
+  );
+  if (canonicalDimension === finding.dimension) {
+    return finding;
+  }
+  return {
+    ...finding,
+    dimension: canonicalDimension,
+  };
+}
 
 /**
  * Initial candidate validity threshold: at least 45% of weighted rubric dimensions
@@ -343,8 +456,14 @@ export function scoreDecisionEvaluation(params: {
 
   const dimensionAssessments: DimensionAssessment[] = [];
 
+  const normalizedFindings = params.findings.map((f) =>
+    normalizeAiFindingDimension(f, params.contextBundle.contextQuality),
+  );
+
   for (const dimension of allDimensions) {
-    const dimFindings = params.findings.filter((f) => f.dimension === dimension);
+    const dimFindings = normalizedFindings.filter(
+      (f) => f.dimension === dimension,
+    );
     const actionableCount = dimFindings.filter(
       (f) => f.classification !== ('not_verifiable' as FindingClassification),
     ).length;
@@ -363,7 +482,9 @@ export function scoreDecisionEvaluation(params: {
           status: 'not_evaluated',
           score: null,
           rationale:
-            'Not evaluated: no linked business requirement or acceptance criteria available.',
+            actionableCount > 0
+              ? `Not evaluated: no linked business requirement or acceptance criteria available; ${actionableCount} actionable concern(s) flagged under this dimension still inform the primary recommendation.`
+              : 'Not evaluated: no linked business requirement or acceptance criteria available (no requirement verification performed).',
         });
         continue;
       }
@@ -559,7 +680,7 @@ export function scoreDecisionEvaluation(params: {
       : rawScore;
   const score: number | null = isCompositeMeaningful ? cappedScore : null;
 
-  const blockers = params.findings.filter(
+  const blockers = normalizedFindings.filter(
     (f) =>
       f.classification === 'confirmed_finding' && f.severity === 'critical',
   );
@@ -567,7 +688,7 @@ export function scoreDecisionEvaluation(params: {
   // Recommendation gates always evaluate independently using rawScore when needed, never blocked by score === null
   const recommendation = classifyRecommendation(
     rawScore,
-    params.findings,
+    normalizedFindings,
     blockerOverrideApplied,
     evaluationCoverage,
   );

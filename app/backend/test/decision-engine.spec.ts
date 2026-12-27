@@ -2570,4 +2570,384 @@ describe('Phase 7 — Decision Engine Evaluation, Evidence & Blocker Override', 
         ?.score,
     ).toBe(40);
   });
+
+  it('S1-Scoring-Integrity: normalizes AI dimension routing deterministically through DecisionEngine, fixes business_compliance rationale, and verifies 0.44/0.45 boundary and null-dimension gates', async () => {
+    const { BehavioralReasoningService } = await import(
+      '../src/modules/decision-engine/behavioral-reasoning.service'
+    );
+    const { scoreDecisionEvaluation } = await import(
+      '../src/modules/decision-engine/scoring-model'
+    );
+
+    const buildTestBundle = (quality: 'limited' | 'rich' = 'limited') =>
+      makeBundle({
+        contextQuality: quality,
+        items: [
+          {
+            id: 'diff-s1i',
+            sourceType: 'pr_diff',
+            sourceId: 'src/resignations.controller.ts',
+            filePath: 'src/resignations.controller.ts',
+            explicitOrInferred: 'explicit',
+            retrievalReason: 'Changed endpoint',
+            commitSha: 's1integritysha',
+            reliability: 'high',
+            priorityScore: 100,
+            estimatedTokens: 40,
+            content: '@@ -1,2 +1,2 @@\n+[Authorize(Roles = "Manager,HR,Admin")]',
+          },
+          {
+            id: 'caller-s1i',
+            sourceType: 'caller',
+            sourceId: 'src/caller.ts',
+            filePath: 'src/caller.ts',
+            explicitOrInferred: 'explicit',
+            retrievalReason: 'Caller',
+            commitSha: 's1integritysha',
+            reliability: 'high',
+            priorityScore: 80,
+            estimatedTokens: 20,
+            content: 'export function callTeam() {}',
+          },
+        ],
+      });
+
+    const fullChecks = [
+      { name: 'build', category: 'build' as const, passed: true, summary: 'Built' },
+      { name: 'test', category: 'test' as const, passed: true, summary: 'Passed' },
+    ];
+
+    const runWithAiDimension = async (
+      rawDimension: 'business_compliance' | 'technical_correctness' | 'change_risk',
+      focusArea: 'security_authorization' | 'caller_contract_compatibility',
+      title: string,
+      description: string,
+    ) => {
+      const mockAi = {
+        isAvailable: () => true,
+        reasonStructured: jest.fn(async (req: AiReasoningRequest) => {
+          if (req.systemPrompt.includes('senior software engineer analyzing a Pull Request')) {
+            return {
+              provider: 'openai_compatible',
+              model: 'mock-s1i',
+              data: {
+                technicalSummary: 'Updates endpoint.',
+                inferredIntent: 'Expand roles.',
+                intentAlignment: 'aligned',
+                intentAlignmentRationale: 'Matches.',
+                modifiedContracts: [],
+                importantChanges: [],
+                riskHypotheses: [],
+                knowledgeGaps: [],
+              },
+            };
+          }
+          if (req.systemPrompt.includes('security, and data-integrity')) {
+            return {
+              provider: 'openai_compatible',
+              model: 'mock-s1i',
+              data: {
+                findings: [
+                  {
+                    focusArea,
+                    dimension: rawDimension,
+                    severity: 'high',
+                    confidence: 'high',
+                    title,
+                    description,
+                    whyItMatters: 'Access control or blast-radius risk.',
+                    filePath: 'src/resignations.controller.ts',
+                    startLine: 1,
+                    explanation: 'Observed in diff.',
+                  },
+                ],
+                hypothesisResolutions: [],
+              },
+            };
+          }
+          return {
+            provider: 'openai_compatible',
+            model: 'mock-s1i',
+            data: { findings: [], hypothesisResolutions: [] },
+          };
+        }),
+      } as unknown as AiService;
+
+      const engine = new DecisionEngineService(
+        mockAi,
+        {} as ContextEngineService,
+        {} as ImpactAnalysisService,
+        undefined,
+        new ChangeUnderstandingService(mockAi),
+        new BehavioralReasoningService(mockAi),
+      );
+      return engine.evaluate({
+        contextBundle: buildTestBundle('limited'),
+        deterministicChecks: fullChecks,
+      });
+    };
+
+    // 1a. business_compliance vs technical_correctness for same security/RBAC finding -> identical score & normalized dimension
+    const authAsBiz = await runWithAiDimension(
+      'business_compliance',
+      'security_authorization',
+      'Manager endpoint role expansion',
+      'Expanded role permission attribute without handler ownership check.',
+    );
+    const authAsTech = await runWithAiDimension(
+      'technical_correctness',
+      'security_authorization',
+      'Manager endpoint role expansion',
+      'Expanded role permission attribute without handler ownership check.',
+    );
+    expect(authAsBiz.score).toBe(authAsTech.score);
+    expect(
+      authAsBiz.findings.find((f) => f.origin === 'ai_reasoned')?.dimension,
+    ).toBe('technical_correctness');
+    expect(
+      authAsTech.findings.find((f) => f.origin === 'ai_reasoned')?.dimension,
+    ).toBe('technical_correctness');
+    expect(authAsBiz.recommendation).toBe('needs_review');
+
+    // 1b. business_compliance vs change_risk for same cross-module blast-radius finding -> identical score & normalized dimension
+    const riskAsBiz = await runWithAiDimension(
+      'business_compliance',
+      'caller_contract_compatibility',
+      'Transitive blast radius across affected components',
+      'Shared DTO shift touches multiple affected components.',
+    );
+    const riskAsChangeRisk = await runWithAiDimension(
+      'change_risk',
+      'caller_contract_compatibility',
+      'Transitive blast radius across affected components',
+      'Shared DTO shift touches multiple affected components.',
+    );
+    expect(riskAsBiz.score).toBe(riskAsChangeRisk.score);
+    expect(
+      riskAsBiz.findings.find((f) => f.origin === 'ai_reasoned')?.dimension,
+    ).toBe('change_risk');
+    expect(
+      riskAsChangeRisk.findings.find((f) => f.origin === 'ai_reasoned')?.dimension,
+    ).toBe('change_risk');
+
+    // 1c. Valid finding whose dimension genuinely changes its scoring meaning (rich business_compliance weight 0.10 vs technical_correctness weight 0.25)
+    const richComplianceScore = scoreDecisionEvaluation({
+      findings: [
+        {
+          id: 'ai:rich:biz',
+          dimension: 'business_compliance',
+          classification: 'potential_concern',
+          severity: 'high',
+          confidence: 'high',
+          title: 'Violates retention SLA rule 4',
+          description: 'Spec requires 7-day purge window.',
+          whyItMatters: 'SLA violation.',
+          evidence: [],
+          origin: 'ai_reasoned',
+        },
+      ],
+      contextBundle: buildTestBundle('rich'),
+      deterministicChecks: fullChecks,
+      aiChangeSummaryUsed: true,
+      aiBehavioralReasoningUsed: true,
+    });
+    const richTechScore = scoreDecisionEvaluation({
+      findings: [
+        {
+          id: 'ai:rich:tech',
+          dimension: 'technical_correctness',
+          classification: 'potential_concern',
+          severity: 'high',
+          confidence: 'high',
+          title: 'SQL injection via concatenated filter',
+          description: 'Raw filter string interpolated.',
+          whyItMatters: 'Arbitrary SQL execution.',
+          evidence: [],
+          origin: 'ai_reasoned',
+        },
+      ],
+      contextBundle: buildTestBundle('rich'),
+      deterministicChecks: fullChecks,
+      aiChangeSummaryUsed: true,
+      aiBehavioralReasoningUsed: true,
+    });
+    expect(richComplianceScore.score).not.toBe(richTechScore.score);
+    expect(
+      richComplianceScore.dimensionAssessments.find(
+        (d) => d.dimension === 'business_compliance',
+      )?.score,
+    ).toBe(80);
+    expect(
+      richTechScore.dimensionAssessments.find(
+        (d) => d.dimension === 'technical_correctness',
+      )?.score,
+    ).toBe(80);
+
+    // 2. Business compliance dimension rationale cases (insufficient context)
+    const bizZeroConcerns = scoreDecisionEvaluation({
+      findings: [],
+      contextBundle: buildTestBundle('limited'),
+    });
+    expect(
+      bizZeroConcerns.dimensionAssessments.find(
+        (d) => d.dimension === 'business_compliance',
+      ),
+    ).toEqual({
+      dimension: 'business_compliance',
+      status: 'not_evaluated',
+      score: null,
+      rationale:
+        'Not evaluated: no linked business requirement or acceptance criteria available (no requirement verification performed).',
+    });
+
+    const bizOneConcern = scoreDecisionEvaluation({
+      findings: [
+        {
+          id: 'det-policy:1',
+          dimension: 'business_compliance',
+          classification: 'potential_concern',
+          severity: 'medium',
+          confidence: 'high',
+          title: 'Policy check concern',
+          description: 'Rule flag',
+          whyItMatters: 'Compliance',
+          evidence: [],
+          origin: 'deterministic',
+        },
+      ],
+      contextBundle: buildTestBundle('limited'),
+    });
+    const bizOneDim = bizOneConcern.dimensionAssessments.find(
+      (d) => d.dimension === 'business_compliance',
+    );
+    expect(bizOneDim?.status).toBe('not_evaluated');
+    expect(bizOneDim?.score).toBeNull();
+    expect(bizOneDim?.rationale).toContain('1 actionable concern(s)');
+
+    const bizMultiWithCritical = scoreDecisionEvaluation({
+      findings: [
+        {
+          id: 'det-policy:1',
+          dimension: 'business_compliance',
+          classification: 'potential_concern',
+          severity: 'medium',
+          confidence: 'high',
+          title: 'Policy flag 1',
+          description: 'Rule flag',
+          whyItMatters: 'Compliance',
+          evidence: [],
+          origin: 'deterministic',
+        },
+        {
+          id: 'det-policy:2',
+          dimension: 'business_compliance',
+          classification: 'potential_concern',
+          severity: 'critical',
+          confidence: 'high',
+          title: 'Critical compliance concern',
+          description: 'Critical rule flag',
+          whyItMatters: 'Regulatory breach',
+          evidence: [],
+          origin: 'deterministic',
+        },
+      ],
+      contextBundle: buildTestBundle('limited'),
+      deterministicChecks: fullChecks,
+      aiChangeSummaryUsed: true,
+      aiBehavioralReasoningUsed: true,
+    });
+    const bizMultiDim = bizMultiWithCritical.dimensionAssessments.find(
+      (d) => d.dimension === 'business_compliance',
+    );
+    expect(bizMultiDim?.status).toBe('not_evaluated');
+    expect(bizMultiDim?.score).toBeNull();
+    expect(bizMultiDim?.rationale).toContain('2 actionable concern(s)');
+    expect(bizMultiWithCritical.recommendation).toBe('needs_review');
+
+    // 3a. Exact 0.44 vs 0.45 weight boundary
+    const boundary44 = scoreDecisionEvaluation({
+      findings: [],
+      contextBundle: buildTestBundle('limited'),
+      deterministicChecks: [
+        { name: 'build', category: 'build', passed: true, summary: 'Built' },
+      ],
+      config: {
+        weights: {
+          technical_correctness: 0.34,
+          change_risk: 0.1,
+          logic_behavior: 0.2,
+          code_quality: 0.16,
+          test_confidence: 0.1,
+          business_compliance: 0.1,
+        },
+      },
+    });
+    expect(boundary44.scoreSummary.evaluatedWeightRatio).toBe(0.44);
+    expect(boundary44.scoreSummary.scoreStatus).toBe('not_scored');
+    expect(boundary44.score).toBeNull();
+
+    const boundary45 = scoreDecisionEvaluation({
+      findings: [],
+      contextBundle: buildTestBundle('limited'),
+      deterministicChecks: [
+        { name: 'build', category: 'build', passed: true, summary: 'Built' },
+      ],
+      config: {
+        weights: {
+          technical_correctness: 0.35,
+          change_risk: 0.1,
+          logic_behavior: 0.2,
+          code_quality: 0.15,
+          test_confidence: 0.1,
+          business_compliance: 0.1,
+        },
+      },
+    });
+    expect(boundary45.scoreSummary.evaluatedWeightRatio).toBe(0.45);
+    expect(boundary45.scoreSummary.scoreStatus).toBe('scored');
+    expect(boundary45.score).toBe(74); // capped because sufficientForApproval=false
+
+    // 3b. score = null with eligible approve recommendation (only test + diff = 0.30 < 0.45)
+    const unscoredApprove = scoreDecisionEvaluation({
+      findings: [],
+      contextBundle: buildTestBundle('limited'),
+      deterministicChecks: [
+        { name: 'test', category: 'test', passed: true, summary: 'Passed' },
+      ],
+    });
+    expect(unscoredApprove.scoreSummary.evaluatedWeightRatio).toBe(0.3);
+    expect(unscoredApprove.scoreSummary.scoreStatus).toBe('not_scored');
+    expect(unscoredApprove.score).toBeNull();
+    expect(unscoredApprove.evaluationCoverage.sufficientForApproval).toBe(true);
+    expect(unscoredApprove.recommendation).toBe('approve');
+
+    // 3c. Unresolved critical concern assigned to a truly null/unevaluated dimension (technical_correctness when build=false, test=true)
+    const criticalOnNullTechDim = scoreDecisionEvaluation({
+      findings: [
+        {
+          id: 'det-eval:src/resignations.controller.ts:1',
+          dimension: 'technical_correctness',
+          classification: 'potential_concern',
+          severity: 'critical',
+          confidence: 'medium',
+          title: 'Dynamic code execution detected',
+          description: 'eval usage',
+          whyItMatters: 'Injection risk',
+          evidence: [],
+          origin: 'deterministic',
+        },
+      ],
+      contextBundle: buildTestBundle('limited'),
+      deterministicChecks: [
+        { name: 'test', category: 'test', passed: true, summary: 'Passed' },
+      ],
+    });
+    const nullTechDim = criticalOnNullTechDim.dimensionAssessments.find(
+      (d) => d.dimension === 'technical_correctness',
+    );
+    expect(nullTechDim?.status).toBe('partially_evaluated');
+    expect(nullTechDim?.score).toBeNull();
+    expect(nullTechDim?.rationale).toContain('1 concern(s)');
+    expect(criticalOnNullTechDim.recommendation).toBe('needs_review');
+  });
 });

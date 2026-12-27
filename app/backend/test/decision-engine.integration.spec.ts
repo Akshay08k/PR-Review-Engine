@@ -331,5 +331,14 @@ describe('Phase 7 — Decision Engine Integration (Context + Impact + Decision)'
     expect(persistedTitles).toEqual([
       'Verified unrounded tax multiplication risk',
     ]);
+
+    // Verify S1 scoring normalization + nullable score end-to-end with ingested PostgreSQL revision & DecisionEngineService
+    const evaluatedNoExec = await decisionEngine.evaluatePrRevision(
+      pr.revision.id,
+      { deterministicChecks: [] },
+    );
+    expect(evaluatedNoExec.score).toBeNull();
+    expect(evaluatedNoExec.scoreSummary?.scoreStatus).toBe('not_scored');
+    expect(evaluatedNoExec.recommendation).toBe('needs_review');
   }, 40000);
 });

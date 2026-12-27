@@ -17,6 +17,7 @@ import {
   ReviewFinding,
   RiskHypothesisResolutionState,
 } from './decision-engine.types';
+import { normalizeAiFindingDimension } from './scoring-model';
 
 const aiHypothesisResolutionSchema = z.object({
   hypothesisId: z.string().min(1),
@@ -346,7 +347,7 @@ export class BehavioralReasoningService {
                 .filter(Boolean),
             ),
           );
-          return {
+          const finding: ReviewFinding = {
             id: `ai:${params.bundle.headCommitSha}:${params.passName}:w${params.window.windowIndex}:${idx}:${f.filePath}`,
             dimension: f.dimension,
             classification: 'potential_concern',
@@ -373,6 +374,10 @@ export class BehavioralReasoningService {
             ],
             origin: 'ai_reasoned',
           };
+          return normalizeAiFindingDimension(
+            finding,
+            params.bundle.contextQuality,
+          );
         });
 
       const hypothesisResolutions: RawAiHypothesisResolution[] = (

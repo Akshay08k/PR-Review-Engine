@@ -32,7 +32,10 @@ import {
 } from './decision-engine.types';
 import { FindingEvidenceVerifier } from './finding-evidence-verifier.service';
 import { runDeterministicEvaluation } from './deterministic-evaluator';
-import { scoreDecisionEvaluation } from './scoring-model';
+import {
+  normalizeAiFindingDimension,
+  scoreDecisionEvaluation,
+} from './scoring-model';
 
 const SEVERITY_RANK: Record<FindingSeverity, number> = {
   critical: 5,
@@ -115,9 +118,13 @@ export class DecisionEngineService {
       baseCommitSha: input.baseCommitSha,
     });
 
+    const normalizedAiFindings = verificationRes.findings.map((f) =>
+      normalizeAiFindingDimension(f, input.contextBundle.contextQuality),
+    );
+
     const mergedFindings = this.semanticDeduplicateFindings([
       ...deterministicFindings,
-      ...verificationRes.findings,
+      ...normalizedAiFindings,
     ]);
 
     const activeCalibrations = this.feedbackLearning
