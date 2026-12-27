@@ -33,4 +33,18 @@ describe('Environment Configuration Validation', () => {
       }),
     ).toThrow(/Invalid environment configuration/);
   });
+
+  it('normalizes empty optional AI env strings to undefined', () => {
+    const config = validateEnv({
+      AI_PROVIDER: 'openai_compatible',
+      AI_BASE_URL: '',
+      AI_API_KEY: '   ',
+      AI_MODEL: '',
+    });
+
+    expect(config.AI_PROVIDER).toBe('openai_compatible');
+    expect(config.AI_BASE_URL).toBeUndefined();
+    expect(config.AI_API_KEY).toBeUndefined();
+    expect(config.AI_MODEL).toBeUndefined();
+  });
 });

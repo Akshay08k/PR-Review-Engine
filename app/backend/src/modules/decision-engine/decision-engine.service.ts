@@ -10,7 +10,9 @@ import {
 } from '../feedback-learning/feedback-learning.service';
 import { CalibrationRuleRecord } from '../feedback-learning/feedback-learning.types';
 import { ImpactAnalysisService } from '../impact-analysis/impact-analysis.service';
+import { ChangeUnderstandingService } from './change-understanding.service';
 import {
+  AiChangeUnderstanding,
   ChangeSummary,
   DecisionEvaluationInput,
   DecisionPartialFailure,
@@ -41,7 +43,7 @@ const aiFindingsResponseSchema = z.object({
         description: z.string().min(1),
         whyItMatters: z.string().min(1),
         filePath: z.string().min(1),
-        startLine: z.number().int().positive().optional(),
+        startLine: z.number().int().positive().nullable().optional(),
         explanation: z.string().min(1),
       }),
     )
@@ -55,6 +57,7 @@ export class DecisionEngineService {
     private readonly contextEngine: ContextEngineService,
     private readonly impactAnalysis: ImpactAnalysisService,
     @Optional() private readonly feedbackLearning?: FeedbackLearningService,
+    @Optional() private readonly changeUnderstanding?: ChangeUnderstandingService,
   ) {}
 
   /**
@@ -66,12 +69,30 @@ export class DecisionEngineService {
     scoringConfig?: ScoringConfig,
   ): Promise<PrDecisionReport> {
     const deterministicFindings = runDeterministicEvaluation(input);
-    const { aiFindings, aiUsed, aiFailure, aiLimitation } =
-      await this.runOptionalAiReasoning(input.contextBundle);
+    const understandingSvc =
+      this.changeUnderstanding ?? new ChangeUnderstandingService(this.ai);
+    const understandingRes = await understandingSvc.analyze(
+      input.contextBundle,
+      input.impactReport,
+    );
+
+    const skipFollowupAi =
+      understandingRes.partialFailure?.code === 'AI_RATE_LIMITED' ||
+      understandingRes.partialFailure?.code === 'AI_PROVIDER_TIMEOUT' ||
+      understandingRes.partialFailure?.code === 'AI_PROVIDER_ERROR';
+
+    const findingsRes = skipFollowupAi
+      ? { aiFindings: [], aiUsed: false }
+      : await this.runOptionalAiReasoning(
+          input.contextBundle,
+          understandingRes.understanding,
+        );
+
+    const aiUsed = understandingRes.aiUsed || findingsRes.aiUsed;
 
     const mergedFindings = this.deduplicateFindings([
       ...deterministicFindings,
-      ...aiFindings,
+      ...findingsRes.aiFindings,
     ]);
 
     const activeCalibrations = this.feedbackLearning
@@ -97,13 +118,22 @@ export class DecisionEngineService {
     const changeSummary = this.buildChangeSummary(
       input,
       scored.evaluationCoverage,
+      understandingRes.understanding,
     );
-    const partialFailures: DecisionPartialFailure[] = aiFailure
-      ? [aiFailure]
-      : [];
+    const partialFailures: DecisionPartialFailure[] = [];
+    if (understandingRes.partialFailure) {
+      partialFailures.push(understandingRes.partialFailure);
+    }
+    if (findingsRes.aiFailure) {
+      partialFailures.push(findingsRes.aiFailure);
+    }
+
     const limitations = [...input.contextBundle.limitations, ...calibrationNotes];
-    if (aiLimitation) {
-      limitations.push(aiLimitation);
+    if (understandingRes.limitation) {
+      limitations.push(understandingRes.limitation);
+    }
+    if (findingsRes.aiLimitation) {
+      limitations.push(findingsRes.aiLimitation);
     }
     if (scored.evaluationCoverage.missingVerificationAreas.length > 0) {
       limitations.push(
@@ -160,7 +190,10 @@ export class DecisionEngineService {
     );
   }
 
-  private async runOptionalAiReasoning(bundle: PreparedContextBundle): Promise<{
+  private async runOptionalAiReasoning(
+    bundle: PreparedContextBundle,
+    understanding?: AiChangeUnderstanding,
+  ): Promise<{
     aiFindings: ReviewFinding[];
     aiUsed: boolean;
     aiFailure?: DecisionPartialFailure;
@@ -184,12 +217,32 @@ export class DecisionEngineService {
       )
       .join('\n---\n');
 
+    const understandingSection = understanding
+      ? [
+          `Technical Summary: ${understanding.technicalSummary}`,
+          `Modified Contracts: ${understanding.modifiedContracts.map((c) => `${c.area}:${c.name} (${c.changeSummary})`).join('; ') || 'none'}`,
+          `Risk Hypotheses: ${understanding.riskHypotheses.join('; ') || 'none'}`,
+        ].join('\n')
+      : '';
+
     try {
       const result = await this.ai.reasonStructured(
         {
-          systemPrompt:
-            'You are a careful code reviewer. Return JSON matching { "findings": [...] }. Only cite files present in the supplied context. Do not invent build/test results.',
-          userPrompt: `Context quality: ${bundle.contextQuality}\nLimitations: ${bundle.limitations.join('; ')}\n\nContext items:\n${contextPreview}`,
+          systemPrompt: [
+            'You are a careful code reviewer.',
+            'Return strict JSON matching: { "findings": [{ "dimension": "technical_correctness"|"logic_behavior"|"code_quality"|"test_confidence"|"business_compliance"|"change_risk", "severity": "high"|"medium"|"low"|"info", "confidence": "high"|"medium"|"low", "title": string, "description": string, "whyItMatters": string, "filePath": string, "startLine": number (positive integer, omit if unknown), "explanation": string }] }.',
+            'Only cite filePaths present in the supplied context. Do not invent build/test results.',
+          ].join(' '),
+          userPrompt: [
+            `Context quality: ${bundle.contextQuality}`,
+            `Limitations: ${bundle.limitations.join('; ')}`,
+            understandingSection,
+            `Context items:\n${contextPreview}`,
+          ]
+            .filter(Boolean)
+            .join('\n\n'),
+          maxTokens: 1600,
+          responseFormat: 'json_object',
         },
         aiFindingsResponseSchema,
       );
@@ -226,7 +279,7 @@ export class DecisionEngineService {
             {
               sourceType: 'ai_context_review',
               filePath: f.filePath,
-              startLine: f.startLine,
+              startLine: f.startLine ?? undefined,
               explanation: f.explanation,
             },
           ],
@@ -261,6 +314,7 @@ export class DecisionEngineService {
   private buildChangeSummary(
     input: DecisionEvaluationInput,
     evaluationCoverage: EvaluationCoverage,
+    aiUnderstanding?: AiChangeUnderstanding,
   ): ChangeSummary {
     const changedFiles = Array.from(
       new Set(
@@ -285,6 +339,7 @@ export class DecisionEngineService {
       impactedFilesCount: input.impactReport?.summary.impactedFilesCount ?? 0,
       impactedTestsCount: input.impactReport?.summary.impactedTestsCount ?? 0,
       evaluationCoverage,
+      ...(aiUnderstanding ? { aiUnderstanding } : {}),
       ...(prMeta ? { prIntent: prMeta.content } : {}),
     };
   }

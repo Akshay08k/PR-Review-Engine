@@ -41,6 +41,30 @@ describe('PrReviewDashboardComponent', () => {
           impactedFilesCount: 1,
           impactedTestsCount: 1,
           prIntent: 'PR #42: Update config',
+          aiUnderstanding: {
+            source: 'ai',
+            technicalSummary: 'Updated config loader to read environment overrides.',
+            inferredIntent: 'Replace static defaults with environment-backed settings.',
+            intentAlignment: 'aligned',
+            intentAlignmentRationale: 'Code changes match PR title.',
+            modifiedContracts: [
+              {
+                area: 'config',
+                name: 'loadConfig',
+                changeSummary: 'Reads optional env override.',
+                filePaths: ['src/config.ts'],
+              },
+            ],
+            importantChanges: [
+              {
+                title: 'Env override lookup',
+                filePath: 'src/config.ts',
+                summary: 'Reads process.env before fallback.',
+              },
+            ],
+            riskHypotheses: ['Missing env fallback could yield empty string.'],
+            knowledgeGaps: ['Runtime deployment env values not verified.'],
+          },
         },
         impactReport: {
           repositoryId: 'repo-1',
@@ -180,6 +204,8 @@ describe('PrReviewDashboardComponent', () => {
     expect(text).toContain('Partially Evaluated');
     expect(text).toContain('Not Evaluated');
     expect(text).toContain('Verification Insufficient for Auto-Approval');
+    expect(text).toContain('Updated config loader to read environment overrides.');
+    expect(text).toContain('Missing env fallback could yield empty string.');
 
     const acceptBtn = el.querySelector('.feedback-buttons .btn-success') as HTMLButtonElement;
     acceptBtn.click();

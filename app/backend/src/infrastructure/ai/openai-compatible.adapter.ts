@@ -37,6 +37,19 @@ export class OpenAiCompatibleAdapter implements AiProviderAdapter {
       );
     }
 
+    const body: Record<string, unknown> = {
+      model,
+      temperature: request.temperature ?? 0.1,
+      max_tokens: request.maxTokens ?? 1200,
+      messages: [
+        { role: 'system', content: request.systemPrompt },
+        { role: 'user', content: request.userPrompt },
+      ],
+    };
+    if (request.responseFormat === 'json_object') {
+      body['response_format'] = { type: 'json_object' };
+    }
+
     const res = await fetch(`${baseUrl}/chat/completions`, {
       method: 'POST',
       headers: {
@@ -44,18 +57,17 @@ export class OpenAiCompatibleAdapter implements AiProviderAdapter {
         Authorization: `Bearer ${apiKey}`,
       },
       signal: AbortSignal.timeout(30_000),
-      body: JSON.stringify({
-        model,
-        temperature: request.temperature ?? 0.1,
-        max_tokens: request.maxTokens ?? 1200,
-        messages: [
-          { role: 'system', content: request.systemPrompt },
-          { role: 'user', content: request.userPrompt },
-        ],
-      }),
+      body: JSON.stringify(body),
     });
 
     if (!res.ok) {
+      if (res.status === 429) {
+        throw new AppError(
+          'AI provider rate limit exceeded (HTTP 429)',
+          'AI_RATE_LIMITED',
+          HttpStatus.SERVICE_UNAVAILABLE,
+        );
+      }
       throw new AppError(
         `AI provider request failed with status ${res.status}`,
         'AI_PROVIDER_ERROR',

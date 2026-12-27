@@ -3,6 +3,7 @@ export interface AiReasoningRequest {
   userPrompt: string;
   maxTokens?: number;
   temperature?: number;
+  responseFormat?: 'json_object' | 'text';
 }
 
 export interface AiReasoningResponse {

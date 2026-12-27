@@ -190,14 +190,26 @@ export class ContextEngineService {
       }
 
       // Add PR metadata (explicit, treated as unverified intent)
-      if (pullRequest.title || pullRequest.description) {
-        const metaText = `PR #${pullRequest.externalPrNumber}: ${pullRequest.title}\n${pullRequest.description}`.trim();
+      if (pullRequest.title || pullRequest.description || changedFiles.length > 0) {
+        const changedSummaryLines = changedFiles.slice(0, 40).map((f) => {
+          const syms = f.changedSymbols.map((s) => `${s.kind}:${s.name}`).join(', ');
+          return `- ${f.filePath} (${f.changeType}, +${f.additions}/-${f.deletions})${syms ? ` [${syms}]` : ''}`;
+        });
+        const metaParts = [
+          `PR #${pullRequest.externalPrNumber}: ${pullRequest.title}`.trim(),
+          pullRequest.description?.trim(),
+          `Branches: ${pullRequest.sourceBranch} -> ${pullRequest.targetBranch}`,
+          changedSummaryLines.length > 0
+            ? `Changed files summary:\n${changedSummaryLines.join('\n')}`
+            : undefined,
+        ].filter((part): part is string => Boolean(part));
+        const metaText = metaParts.join('\n');
         allItems.push({
           id: `pr-meta:${pullRequest.id}`,
           sourceType: 'pr_metadata',
           sourceId: pullRequest.id,
           explicitOrInferred: 'explicit',
-          retrievalReason: 'Developer-stated PR title and description',
+          retrievalReason: 'Developer-stated PR title, branches, and diff inventory',
           commitSha: revision.headCommitSha,
           reliability: 'unverified_intent',
           priorityScore: 60,

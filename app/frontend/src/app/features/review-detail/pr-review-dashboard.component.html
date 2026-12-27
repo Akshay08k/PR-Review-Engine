@@ -84,7 +84,48 @@
     <div class="summary-and-dimensions">
       <div class="card">
         <h2>Change Summary</h2>
-        @if (review.changeSummary.prIntent) {
+        @if (review.changeSummary.aiUnderstanding; as aiSummary) {
+          <div class="intent-box">
+            <div>
+              <strong>AI Technical Summary:</strong> {{ aiSummary.technicalSummary }}
+            </div>
+            <div>
+              <strong>Inferred Intent:</strong> {{ aiSummary.inferredIntent }}
+              <span class="badge badge-outline">{{ formatLabel(aiSummary.intentAlignment) }}</span>
+            </div>
+            <p class="muted">{{ aiSummary.intentAlignmentRationale }}</p>
+            @if (aiSummary.modifiedContracts.length > 0) {
+              <div>
+                <strong>Modified Contracts:</strong>
+                <ul>
+                  @for (c of aiSummary.modifiedContracts; track c.name) {
+                    <li><span class="badge badge-neutral">{{ c.area }}</span> <strong>{{ c.name }}</strong>: {{ c.changeSummary }}</li>
+                  }
+                </ul>
+              </div>
+            }
+            @if (aiSummary.riskHypotheses.length > 0) {
+              <div>
+                <strong>Risk Hypotheses:</strong>
+                <ul>
+                  @for (risk of aiSummary.riskHypotheses; track risk) {
+                    <li>{{ risk }}</li>
+                  }
+                </ul>
+              </div>
+            }
+            @if (aiSummary.knowledgeGaps.length > 0) {
+              <div>
+                <strong>Knowledge Gaps:</strong>
+                <ul>
+                  @for (gap of aiSummary.knowledgeGaps; track gap) {
+                    <li class="muted">{{ gap }}</li>
+                  }
+                </ul>
+              </div>
+            }
+          </div>
+        } @else if (review.changeSummary.prIntent) {
           <p class="intent-box">{{ review.changeSummary.prIntent }}</p>
         }
         <div class="summary-stats">

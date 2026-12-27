@@ -9,10 +9,10 @@
 ## Current Tracking Summary
 
 - **Overall Current Track:** `Product-Alignment Track`
-- **Next Active Milestone:** `A2 — AI-Powered Change Understanding` (`Ready`, `Not Started`)
-- **Completed Alignment Milestones:** `A1 — Epistemic Honesty & Graceful Degradation` (`Verified` on `2026-12-25`)
+- **Next Active Milestone:** `A3 — High-Signal Context Assembly` (`Ready`, `Not Started`)
+- **Completed Alignment Milestones:** `A1 — Epistemic Honesty & Graceful Degradation` (`Verified` on `2026-12-25`), `A2 — AI-Powered Change Understanding` (`Verified` on `2026-12-27`)
 - **Reference Acceptance Benchmark:** `HRMS PR #1` (`9cf971834dd5850dcfc1c2fd5ea8a45097614bb2` — *"Made Resignation Dynamic"*)
-- **Last Updated:** `2026-12-25`
+- **Last Updated:** `2026-12-27`
 
 ---
 
@@ -21,8 +21,8 @@
 | Milestone | Name | Dependencies | Status |
 |---|---|---|---|
 | **A1** | Epistemic Honesty & Graceful Degradation | Phase 0–11 Baseline | `Verified` |
-| **A2** | AI-Powered Change Understanding | A1 | `Ready` (`Not Started`) |
-| **A3** | High-Signal Context Assembly | A2 | `Not Started` |
+| **A2** | AI-Powered Change Understanding | A1 | `Verified` |
+| **A3** | High-Signal Context Assembly | A2 | `Ready` (`Not Started`) |
 | **A4** | Deep Behavioral Reasoning & Suggested Fixes | A2, A3 | `Not Started` |
 | **A5** | Evidence Verification & Confidence Calibration | A4 | `Not Started` |
 | **A6** | Reviewer Experience & Asynchronous Workflow | A1–A5 | `Not Started` |
@@ -106,7 +106,7 @@ Understand what the developer actually changed technically and functionally, ind
 - Mocked structured-AI unit/integration tests verifying schema validation and sparse-metadata synthesis + live configured LLM check on `HRMS PR #1`.
 
 ### 8. Status
-`Ready` (`Not Started`)
+`Verified` (`ChangeUnderstandingService`, `AiChangeUnderstanding` types & persistence in `pr_reviews.change_summary`, `ContextEngineService` PR diff/symbol metadata enrichment, `OpenAiCompatibleAdapter` JSON response mode & `429` handling, `.env` Gemini wiring, Angular Change Summary card; backend `tsc`/`eslint`/`nest build` + Jest `21/21` suites `45/45` tests, Angular `3/3`, and live Google Gemini `gemini-3.5-flash-lite` review on `HRMS PR #1` returning `status: completed`, `aiUsed: true`, structured `technicalSummary`/`inferredIntent`/`modifiedContracts`/`riskHypotheses`/`knowledgeGaps`, `2` grounded AI findings, and `87/100 needs_review` all verified)
 
 ---
 
@@ -141,7 +141,7 @@ Deliver targeted source code, surrounding contracts, and precise impact relation
 - `context-engine.integration.spec.ts` multi-batch & hunk-slicing tests, `impact-analysis` precision tests, and live `HRMS PR #1` inspection.
 
 ### 8. Status
-`Not Started`
+`Ready` (`Not Started`)
 
 ---
 

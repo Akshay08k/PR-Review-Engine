@@ -161,6 +161,37 @@ export interface ImpactAnalysisReport {
   };
 }
 
+export type IntentAlignmentStatus =
+  | 'aligned'
+  | 'partially_aligned'
+  | 'unclear'
+  | 'diverges';
+
+export interface ModifiedContractSummary {
+  area: string;
+  name: string;
+  changeSummary: string;
+  filePaths: string[];
+}
+
+export interface ImportantImplementationChange {
+  title: string;
+  filePath: string;
+  summary: string;
+}
+
+export interface AiChangeUnderstanding {
+  source: 'ai';
+  technicalSummary: string;
+  inferredIntent: string;
+  intentAlignment: IntentAlignmentStatus;
+  intentAlignmentRationale: string;
+  modifiedContracts: ModifiedContractSummary[];
+  importantChanges: ImportantImplementationChange[];
+  riskHypotheses: string[];
+  knowledgeGaps: string[];
+}
+
 export interface ChangeSummary {
   changedFilesCount: number;
   changedFiles: string[];
@@ -170,6 +201,7 @@ export interface ChangeSummary {
   impactedTestsCount: number;
   prIntent?: string;
   evaluationCoverage?: EvaluationCoverage;
+  aiUnderstanding?: AiChangeUnderstanding;
 }
 
 export interface PartialFailureRecord {

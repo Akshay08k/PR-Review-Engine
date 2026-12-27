@@ -1,8 +1,10 @@
 import { HttpStatus } from '@nestjs/common';
+import { AiReasoningRequest } from '../src/infrastructure/ai/ai-provider.types';
 import { AiService } from '../src/infrastructure/ai/ai.service';
 import { AppError } from '../src/infrastructure/errors/app.error';
 import { ContextEngineService } from '../src/modules/context-engine/context-engine.service';
 import { PreparedContextBundle } from '../src/modules/context-engine/context-engine.types';
+import { ChangeUnderstandingService } from '../src/modules/decision-engine/change-understanding.service';
 import { DecisionEngineService } from '../src/modules/decision-engine/decision-engine.service';
 import { ImpactAnalysisService } from '../src/modules/impact-analysis/impact-analysis.service';
 
@@ -62,6 +64,42 @@ function makeBundle(overrides?: Partial<PreparedContextBundle>): PreparedContext
   };
 }
 
+function createMockAi(findings: unknown[] = []): AiService {
+  return {
+    isAvailable: () => true,
+    reasonStructured: jest.fn((req: AiReasoningRequest) => {
+      if (req.systemPrompt.includes('technical change understanding')) {
+        return Promise.resolve({
+          provider: 'openai_compatible',
+          model: 'test-model',
+          data: {
+            technicalSummary:
+              'Updates service greeting implementation with explicit return string.',
+            inferredIntent: 'Standardize greeting output in service.',
+            intentAlignment: 'aligned',
+            intentAlignmentRationale: 'Code diff matches stated service change.',
+            modifiedContracts: [],
+            importantChanges: [
+              {
+                title: 'Update greet return value',
+                filePath: 'src/service.ts',
+                summary: 'Returns "hello".',
+              },
+            ],
+            riskHypotheses: [],
+            knowledgeGaps: [],
+          },
+        });
+      }
+      return Promise.resolve({
+        provider: 'openai_compatible',
+        model: 'test-model',
+        data: { findings },
+      });
+    }),
+  } as unknown as AiService;
+}
+
 describe('Phase 7 — Decision Engine Evaluation, Evidence & Blocker Override', () => {
   const disabledAi = {
     isAvailable: () => false,
@@ -72,14 +110,7 @@ describe('Phase 7 — Decision Engine Evaluation, Evidence & Blocker Override', 
   const dummyImpact = {} as ImpactAnalysisService;
 
   it('does not penalize missing business requirements (Missing context != defect)', async () => {
-    const passingAi = {
-      isAvailable: () => true,
-      reasonStructured: jest.fn().mockResolvedValue({
-        provider: 'openai_compatible',
-        model: 'test-model',
-        data: { findings: [] },
-      }),
-    } as unknown as AiService;
+    const passingAi = createMockAi([]);
 
     const engine = new DecisionEngineService(
       passingAi,
@@ -124,14 +155,7 @@ describe('Phase 7 — Decision Engine Evaluation, Evidence & Blocker Override', 
   });
 
   it('enforces critical finding override even when aggregate score is high', async () => {
-    const passingAi = {
-      isAvailable: () => true,
-      reasonStructured: jest.fn().mockResolvedValue({
-        provider: 'openai_compatible',
-        model: 'test-model',
-        data: { findings: [] },
-      }),
-    } as unknown as AiService;
+    const passingAi = createMockAi([]);
 
     const engine = new DecisionEngineService(
       passingAi,
@@ -252,38 +276,29 @@ describe('Phase 7 — Decision Engine Evaluation, Evidence & Blocker Override', 
   });
 
   it('validates AI-reasoned findings against files in the prepared context bundle', async () => {
-    const mockAi = {
-      isAvailable: () => true,
-      reasonStructured: jest.fn().mockResolvedValue({
-        provider: 'openai_compatible',
-        model: 'test-model',
-        data: {
-          findings: [
-            {
-              dimension: 'logic_behavior',
-              severity: 'medium',
-              confidence: 'medium',
-              title: 'Missing null guard',
-              description: 'Input could be null.',
-              whyItMatters: 'May throw TypeError at runtime.',
-              filePath: 'src/service.ts',
-              startLine: 2,
-              explanation: 'Observed in src/service.ts diff',
-            },
-            {
-              dimension: 'logic_behavior',
-              severity: 'high',
-              confidence: 'low',
-              title: 'Hallucinated file issue',
-              description: 'Not in bundle.',
-              whyItMatters: 'Should be filtered out.',
-              filePath: 'src/nonexistent.ts',
-              explanation: 'Hallucinated',
-            },
-          ],
-        },
-      }),
-    } as unknown as AiService;
+    const mockAi = createMockAi([
+      {
+        dimension: 'logic_behavior',
+        severity: 'medium',
+        confidence: 'medium',
+        title: 'Missing null guard',
+        description: 'Input could be null.',
+        whyItMatters: 'May throw TypeError at runtime.',
+        filePath: 'src/service.ts',
+        startLine: 2,
+        explanation: 'Observed in src/service.ts diff',
+      },
+      {
+        dimension: 'logic_behavior',
+        severity: 'high',
+        confidence: 'low',
+        title: 'Hallucinated file issue',
+        description: 'Not in bundle.',
+        whyItMatters: 'Should be filtered out.',
+        filePath: 'src/nonexistent.ts',
+        explanation: 'Hallucinated',
+      },
+    ]);
 
     const engine = new DecisionEngineService(mockAi, dummyContext, dummyImpact);
     const report = await engine.evaluate({ contextBundle: makeBundle() });
@@ -336,28 +351,19 @@ describe('Phase 7 — Decision Engine Evaluation, Evidence & Blocker Override', 
   });
 
   it('routes critical potential concerns to needs_review rather than automatic confirmed request_changes', async () => {
-    const criticalConcernAi = {
-      isAvailable: () => true,
-      reasonStructured: jest.fn().mockResolvedValue({
-        provider: 'openai_compatible',
-        model: 'test-model',
-        data: {
-          findings: [
-            {
-              dimension: 'logic_behavior',
-              severity: 'critical',
-              confidence: 'medium',
-              title: 'Potential role check mismatch',
-              description: 'Role casing may reject valid HR tokens.',
-              whyItMatters: 'Authorization check could fail.',
-              filePath: 'src/service.ts',
-              startLine: 2,
-              explanation: 'Changed role string detected in diff.',
-            },
-          ],
-        },
-      }),
-    } as unknown as AiService;
+    const criticalConcernAi = createMockAi([
+      {
+        dimension: 'logic_behavior',
+        severity: 'critical',
+        confidence: 'medium',
+        title: 'Potential role check mismatch',
+        description: 'Role casing may reject valid HR tokens.',
+        whyItMatters: 'Authorization check could fail.',
+        filePath: 'src/service.ts',
+        startLine: 2,
+        explanation: 'Changed role string detected in diff.',
+      },
+    ]);
 
     const engine = new DecisionEngineService(
       criticalConcernAi,
@@ -425,5 +431,76 @@ describe('Phase 7 — Decision Engine Evaluation, Evidence & Blocker Override', 
       true,
     );
     expect(report.recommendation).toBe('needs_review');
+  });
+
+  it('synthesizes structured AI Change Understanding from sparse PR metadata and filters unknown files', async () => {
+    const mockAi = {
+      isAvailable: () => true,
+      reasonStructured: jest.fn().mockResolvedValue({
+        provider: 'openai_compatible',
+        model: 'gemini-2.5-flash',
+        data: {
+          technicalSummary:
+            'Replaces static data with dynamic API client and controller authorization updates.',
+          inferredIntent: 'Convert static resignation flow into API-backed workflow.',
+          intentAlignment: 'aligned',
+          intentAlignmentRationale: 'Matches sparse PR title "Resignation Dynamic".',
+          modifiedContracts: [
+            {
+              area: 'authorization',
+              name: 'ResignationsController',
+              changeSummary: 'Expanded role attribute from Hr to HR,Admin.',
+              filePaths: ['src/service.ts', 'src/hallucinated.ts'],
+            },
+          ],
+          importantChanges: [
+            {
+              title: 'Service update',
+              filePath: 'src/service.ts',
+              summary: 'Dynamic handler.',
+            },
+            {
+              title: 'Fake file change',
+              filePath: 'src/does-not-exist.ts',
+              summary: 'Should be filtered out.',
+            },
+          ],
+          riskHypotheses: ['Case-sensitive Hr vs HR role claim mismatch.'],
+          knowledgeGaps: ['No unit tests found for controller role checks.'],
+        },
+      }),
+    } as unknown as AiService;
+
+    const svc = new ChangeUnderstandingService(mockAi);
+    const res = await svc.analyze(
+      makeBundle({
+        items: [
+          makeBundle().items[0],
+          {
+            id: 'meta-sparse',
+            sourceType: 'pr_metadata',
+            sourceId: 'pr-1',
+            explicitOrInferred: 'explicit',
+            retrievalReason: 'Sparse title',
+            commitSha: 'abcdef1234567',
+            reliability: 'unverified_intent',
+            priorityScore: 60,
+            estimatedTokens: 10,
+            content: 'PR #1: Resignation Dynamic',
+          },
+        ],
+      }),
+    );
+
+    expect(res.aiUsed).toBe(true);
+    expect(res.understanding?.source).toBe('ai');
+    expect(res.understanding?.technicalSummary).toContain('dynamic API client');
+    expect(res.understanding?.modifiedContracts[0]?.filePaths).toEqual([
+      'src/service.ts',
+    ]);
+    expect(res.understanding?.importantChanges).toHaveLength(1);
+    expect(res.understanding?.riskHypotheses).toEqual([
+      'Case-sensitive Hr vs HR role claim mismatch.',
+    ]);
   });
 });

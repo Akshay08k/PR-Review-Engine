@@ -7,6 +7,8 @@ import { validateEnv } from './env.schema';
   imports: [
     NestConfigModule.forRoot({
       isGlobal: true,
+      ignoreEnvFile: process.env.NODE_ENV === 'test',
+      envFilePath: ['.env', '../../.env'],
       validate: validateEnv,
     }),
   ],
