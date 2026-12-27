@@ -4,11 +4,11 @@
 
 ## Current status
 
-**Stage:** Product-Alignment Implementation (`Build → Observe → Evaluate → Refine → Integrate`)  
-**Historical Implementation Baseline:** `Phase 0`–`Phase 11` are `Verified` (`docs/DEVELOPMENT_ROADMAP.md`; notably `Phase 1` Repository Intelligence Foundation and `Phase 2` Code Understanding are `Verified`, through `Phase 11` Security & Reliability; `Phase 12` is `Ready`). The application has a functioning end-to-end persistence, Git diff, syntax-indexing, workflow, and UI baseline.  
-**Product Reality Review (`2026-12-25`):** Audit documented in `docs/PRODUCT_REALITY_REVIEW.md` identified major intelligence, AI change-understanding, high-signal context, evidence-verification, and scoring-honesty gaps.  
-**Active Track (`docs/PRODUCT_ALIGNMENT_ROADMAP.md`):** `Product-Alignment Track` (`A1`–`A5` are `Verified`; `A6` is `Testing` / implemented)  
-**Next Active Milestone:** `A6 — Reviewer Experience & Asynchronous Workflow` (`Testing` — live browser E2E inspection remaining)  
+**Stage:** Post-A6 Stabilization (`Build → Observe → Evaluate → Refine → Integrate`)  
+**Historical Implementation Baseline:** `Phase 0`–`Phase 11` are `Verified` (`docs/DEVELOPMENT_ROADMAP.md`; `Phase 12` is `Ready`). The application provides a working end-to-end persistence, Git diff, syntax-indexing, async worker, AI reasoning, and Angular UI workflow.  
+**Post-A6 System & Product Acceptance Audit (`2026-12-27`, commit `dd2b38d`):** Documented in `docs/POST_A6_SYSTEM_PRODUCT_ACCEPTANCE_AUDIT.md`. Confirmed the system has evolved beyond a basic diff scanner (`A2` and `A5` verified; `A1`, `A3`, `A4`, and `A6` partially verified), **but is not yet accepted as a trustworthy standalone PR decision engine** and is not production-ready.  
+**Active Track (`docs/PRODUCT_ALIGNMENT_ROADMAP.md`):** `Post-A6 Stabilization Track` (`S1` `Verified`; `S2`–`S6` remaining)  
+**Next Active Milestone:** `S2 — Feedback and Context Correctness` (`Ready` — implementation `Not Started`)  
 **Last updated:** 2026-12-27
 
 ---
@@ -45,9 +45,13 @@
 ### Implementation pipeline buckets
 
 - **Historical foundational status (Phases 0–11):** Application code (`app/backend/`, `app/frontend/`), migrations (`001`–`009`), and tests (`21/21` Jest suites, Angular Karma/Jasmine `3/3`) are verified as technical baseline.
-- **Product-Alignment Track (`docs/PRODUCT_ALIGNMENT_ROADMAP.md`):**
-  - **Completed:** `A1` (`Verified`), `A2` (`Verified`), `A3 — High-Signal Context Assembly` (`Verified`), `A4 — Deep Behavioral Reasoning & Suggested Fixes` (`Verified`), `A5 — Evidence Verification & Confidence Calibration` (`Verified`)
-  - **In Testing:** `A6 — Reviewer Experience & Asynchronous Workflow` (implemented across Angular services, dashboards, and styles; verified via Karma `3/3`, `ng build`, and live Docker async job execution; live Chrome DevTools inspection pending host remote debugging)
+- **Product-Alignment Track (`A1`–`A6`, `docs/PRODUCT_ALIGNMENT_ROADMAP.md`):**
+  - Historical milestone records: `A1`–`A5` (`Verified`), `A6` (`Testing` — interactive Chrome E2E unexecuted).
+  - Post-A6 Audit classification (`2026-12-27`, `dd2b38d`): `A2` & `A5` accepted/verified; `A1`, `A3`, `A4`, & `A6` partially verified pending stabilization.
+- **Post-A6 Stabilization Track (`S1`–`S6`, `docs/PRODUCT_ALIGNMENT_ROADMAP.md`):**
+  - **Completed:** `S1 — Decision Integrity` (`Verified` `2026-12-27`, including Acceptance Hardening) — separated `aiChangeSummary` vs `aiBehavioralReasoning` coverage, eliminated `100/100` `logic_behavior` and `80/100` untested `test_confidence` inflation, added 8 explicit `testSuiteState`/`testExecutionState` combinations, verified critical blocker precedence (`99`/`86`/`40`) and unresolved `critical`/`high` concern `needs_review` routing, fixed `AI + build` zero-test approval gate, and exposed `ScoreSummary` keeping numeric scores secondary in backend & Angular UI (`21/21` Jest suites `55/55`, `3/3` Karma specs, live `HRMS PR #1` `job a8bd728d`: `40/100 needs_review`).
+  - **Next active task:** `S2 — Feedback and Context Correctness` (`Ready`; `Not Started`) — isolate AI feedback `ruleKey`s, deduplicate overlapping deterministic/AI findings without suppressing distinct same-file issues, refresh stale `ContextEngine` sessions on re-run, and switch contract lookup to commit-pinned `git grep` (`headCommitSha`).
+  - **Planned follow-on stabilization milestones (refined `2026-12-27`):** `S3` (Behavioral Reasoning Reliability), `S4` (Security & Integration Readiness), `S5` (Reviewer Experience Acceptance), `S6` (Verification Infrastructure — strictly sandboxed execution or signed CI evidence, Docker Roslyn, `400+`-file benchmarks) — all `Not Started`.
   - **Deferred infrastructure/scale phases:** `Phase 12 — Performance and Scalability` (`Ready` in `docs/DEVELOPMENT_ROADMAP.md`), `Phase 13 — Release and Deployment` (`Not Started`)
 - **Audited baseline limitations (`docs/PRODUCT_REALITY_REVIEW.md`):**
   - Foundational modules work technically, but AI is disabled by default (`AI_PROVIDER=none`), change understanding/suggested fixes are missing, `100/100` defaults inflate unverified dimensions (`HRMS PR #1` scored `91/100 Approve With Comments` with zero tests/AI), AI findings lack line/snippet verification, and dependency proximity is conflated with behavioral impact.
@@ -93,6 +97,18 @@
 ---
 
 ## Update log
+
+### 2026-12-27 — Milestone S1 Verified (`Decision Integrity`)
+
+- **Discussed / Worked on:** Implemented and verified Milestone `S1` (`Decision Integrity`) across `DecisionEngine` (`decision-engine.types.ts`, `scoring-model.ts`, `decision-engine.service.ts`), unit tests (`decision-engine.spec.ts`), and the Angular UI (`api.models.ts`, `styles.scss`, `pr-review-dashboard.component.html`, `pr-review-dashboard.component.spec.ts`).
+- **Implemented:** Separated `aiChangeSummary`, `aiBehavioralReasoning` (`aiReasoning`), `aiEvidenceVerification`, `deterministicAnalysis`, `executionVerification`, and `evidenceCategories` (`static`, `execution`, `reasoning`); removed unexecuted numeric scores (`score: null` on unexecuted `technical_correctness`, `logic_behavior`, `code_quality`, and `test_confidence`); gated `sufficientForApproval` on passing `test` execution (`AI + build` without tests routes to `needs_review`); capped secondary numeric score on unverified PRs (`<= 59` without execution, `<= 74` without tests) while preventing unverified scores from falsely triggering `request_changes`; and surfaced `Primary Recommendation` + secondary muted `Score` + separate `AI Summary` / `Behavioral AI` badges in Angular.
+- **Verified:** Backend `tsc --noEmit`, `eslint`, `nest build`, full Jest suite (`21/21` suites, `53 passed` including `S1` coverage/approval tests), Angular `ng build` + Karma (`3/3`), and live Docker `HRMS PR #1` async rerun (`job 5217b6f8-b524-4dbe-b628-ffff48189fa0`, shifting from audit baseline `81/100` with `logic_behavior: 100` & `test_confidence: 80` to `40/100 needs_review` with `null` unexecuted dimensions and `test_confidence: not_evaluated`). `S2` is now `Ready` (`Not Started`).
+
+### 2026-12-27 — Post-A6 Acceptance Audit & Stabilization Track (`S1`–`S6`) Planned
+
+- **Discussed / Audited:** Completed read-only Post-A6 System and Product Acceptance Audit on commit `dd2b38d` (`docs/POST_A6_SYSTEM_PRODUCT_ACCEPTANCE_AUDIT.md`) alongside benchmark `HRMS PR #1` (`9cf971834d`, run `706e770f`, job `63788e22`).
+- **Audit Conclusion:** System demonstrates a functioning AI-assisted workflow (`81/100 needs_review` instead of `91/100 approve_with_comments`, grounded `ResignationsController` & `ResignationMapper` catches, verified citations), with `A2` and `A5` accepted and `A1`/`A3`/`A4`/`A6` partially verified. Remaining correctness, coverage, scoring, feedback `ruleKey`, context-freshness, toolchain execution, and security-default gaps prevent product acceptance and production readiness.
+- **Planned Stabilization Track (`S1`–`S6`):** Formally added `S1`–`S6` to `docs/PRODUCT_ALIGNMENT_ROADMAP.md` and `DECISION_ENGINE.md`. **Next planned task:** `S1 — Decision Integrity` (`Ready`, `Not Started`). No application code or S1–S6 implementation started.
 
 ### 2026-12-27 — Milestone A6 Implemented (`Testing` — Asynchronous UI & Decision Experience)
 

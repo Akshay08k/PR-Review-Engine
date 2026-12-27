@@ -129,9 +129,32 @@ The `2026-12-25` Product Reality Review (`docs/PRODUCT_REALITY_REVIEW.md`) ident
 - Insufficient verification coverage must lead to `needs_review` when approval (`approve` / `approve_with_comments`) cannot be justified by actual executed checks or verified reasoning.
 - Aggregate scores must never override critical blockers.
 
-### Hybrid intelligence pipeline (`A2`, `A4`, `A5` Verified)
+### Hybrid intelligence pipeline (`A2`, `A4`, `A5` Verified; `S1` Stabilization Next)
 - **Deterministic checks** establish verifiable build, test, and static facts.
 - **AI reasoning (`ChangeUnderstandingService` + `BehavioralReasoningService`)** synthesizes PR change understanding and runs multi-focus hypothesis-driven passes (`impl_security_data`, `caller_contract_tests`) over diffs, retrieved repository context, behavioral impact (`ImpactAnalysisReport`), and repository feedback precedent, returning `focusArea`, `suggestedFix`, and `verificationQuestion`.
 - **Evidence verification (`FindingEvidenceVerifier` — Milestone `A5` Verified)** deterministically verifies file existence (`headCommitSha` / `baseCommitSha`), line bounds, whitespace-normalized snippets (`redactSecrets`), and indexed AST/Roslyn symbols before findings enter scoring or persistence, rejecting fabricated claims, downgrading weak matches, and promoting verified high-confidence `critical` blockers.
 - **Finding consolidation (`semanticDeduplicateFindings`)** deduplicates overlapping findings and ranks deterministic and verified AI findings without silencing genuine defects.
 - **Final recommendations** explain both supporting evidence and explicit verification limitations.
+
+---
+
+## 10. Post-A6 Stabilization Requirements (`S1 — Decision Integrity`, `Verified` `2026-12-27`)
+
+Following the `2026-12-27` audit (`docs/POST_A6_SYSTEM_PRODUCT_ACCEPTANCE_AUDIT.md`), **Milestone S1** is implemented and verified (`scoring-model.ts`, `decision-engine.service.ts`, `decision-engine.types.ts`, Angular `pr-review-dashboard`):
+
+### Three Independent Evidence Categories (`Confirmed Principle / Verified S1`)
+1. **Static evidence:** Source structure, symbols, references, deterministic diff rules, and code-level observations.
+2. **Execution evidence:** Target repository build, typecheck, lint, test results, or trustworthy CI-provided results.
+3. **Reasoning evidence:** AI-assisted behavioral analysis, risk hypotheses, and source-grounded explanations.
+
+Categories must **never** substitute for one another: a clean build does not prove behavioral correctness; passing tests do not prove all changes are defect-free; an AI summary or hypothesis does not confirm a runtime defect; and an unexecuted test suite is never equivalent to a passing test suite.
+
+### Independent Evaluation Coverage (`Verified — S1.1`)
+`EvaluationCoverage` tracks `aiChangeSummary` (`ChangeUnderstandingService`) independently from `aiBehavioralReasoning` / `aiReasoning` (`BehavioralReasoningService`), alongside `aiEvidenceVerification`, `deterministicAnalysis`, `executionVerification`, and `evidenceCategories` (`static`, `execution`, `reasoning`). Summary AI success never increases behavioral reasoning coverage.
+
+### Dimension Honesty, Approval Gate, and Secondary Score (`Verified — S1` & `S1 Acceptance Hardening`)
+- `logic_behavior`, `technical_correctness`, `code_quality`, and `test_confidence` receive `score: null` (`not_evaluated` / `partially_evaluated`) whenever their required execution evidence did not execute.
+- **Test-suite existence vs. execution states (`S1 Hardening`):** Absence of test files in a context bundle does not prove a repository lacks a test suite. `EvaluationCoverage` represents test-suite discovery (`tests_identified`, `no_test_suite_positively_identified`, `no_test_suite_confirmed`) independently from execution state (`passed`, `failed`, `not_executed`, `not_attempted`, `infrastructure_unavailable`, `trusted_ci_passed`, `trusted_ci_failed`). `test_confidence` stays `not_evaluated` (`score: null`) when test existence is unknown or no tests ran, and `partially_evaluated` (`score: null`) when identified tests were not executed.
+- **Confirmed blocker precedence & unresolved concerns:** Confirmed `critical` findings always trigger `request_changes` (`blockerOverrideApplied = true`) regardless of aggregate score (verified at `99`, `86`, and `40`). Unresolved `critical` **and** `high` `potential_concern` findings prevent auto-approval and route to `needs_review` rather than silently approving or being treated as confirmed blockers without evidence.
+- `sufficientForApproval` requires passing `test` execution (`passed` or `trusted_ci_passed`) plus static/build/AI checks (`AI + build` without test execution routes to `needs_review`).
+- **Composite score calibration & limitations:** Numeric score averages only non-`null` weighted dimensions (missing dimensions are excluded rather than zeroed) and applies explicit caps (`<= 59` when no execution checks ran; `<= 74` when `sufficientForApproval` is false). Because unexecuted dimensions become `null`—sometimes leaving only `change_risk` (`10%` weight) or compressing distinct unexecuted PRs toward `59`—`ScoreSummary` explicitly publishes `isCompositeMeaningful`, `evaluatedWeightRatio`, `cappedByMissingExecution`, and a human-readable `explanation`, keeping the numeric score secondary to recommendation and evidence coverage.

@@ -10,7 +10,10 @@ import {
   FindingSeverity,
   ReviewFinding,
   ReviewRecommendation,
+  ScoreSummary,
   ScoringConfig,
+  TestExecutionState,
+  TestSuiteDetectionState,
 } from './decision-engine.types';
 
 const DEFAULT_WEIGHTS: Record<EvaluationDimension, number> = {
@@ -51,37 +54,121 @@ export function computeEvaluationCoverage(params: {
   contextBundle: PreparedContextBundle;
   impactReport?: ImpactAnalysisReport;
   deterministicChecks?: DeterministicCheckInput[];
-  aiUsed: boolean;
+  aiChangeSummaryUsed?: boolean;
+  aiBehavioralReasoningUsed?: boolean;
+  aiEvidenceVerifiedUsed?: boolean;
+  aiUsed?: boolean;
+  repositoryHasTests?: boolean;
+  repositoryTestSuiteConfirmedAbsent?: boolean;
 }): EvaluationCoverage {
   const checks = params.deterministicChecks ?? [];
-  const build = checks.some((c) => c.category === 'build');
-  const typecheck = checks.some((c) => c.category === 'typecheck');
-  const lint = checks.some((c) => c.category === 'lint');
-  const test = checks.some((c) => c.category === 'test');
-  const staticAnalysis = checks.some((c) => c.category === 'static_analysis');
-  const aiReasoning = Boolean(params.aiUsed);
+  const isExecuted = (c: DeterministicCheckInput): boolean =>
+    (c.executionStatus ?? 'executed') === 'executed';
+
+  const build = checks.some((c) => c.category === 'build' && isExecuted(c));
+  const typecheck = checks.some(
+    (c) => c.category === 'typecheck' && isExecuted(c),
+  );
+  const lint = checks.some((c) => c.category === 'lint' && isExecuted(c));
+  const executedTestChecks = checks.filter(
+    (c) => c.category === 'test' && isExecuted(c),
+  );
+  const test = executedTestChecks.length > 0;
+  const trustedCiEvidence = executedTestChecks.some(
+    (c) => c.source === 'trusted_ci',
+  );
+  const infraUnavailable = checks.some(
+    (c) =>
+      c.category === 'test' &&
+      c.executionStatus === 'infrastructure_unavailable',
+  );
+  const testExplicitNotExecuted = checks.some(
+    (c) => c.category === 'test' && c.executionStatus === 'not_executed',
+  );
+  const staticAnalysis = checks.some(
+    (c) => c.category === 'static_analysis' && isExecuted(c),
+  );
   const diffPatternScan = params.contextBundle.items.some(
     (i) => i.sourceType === 'pr_diff',
   );
   const impactGraphAnalysis = Boolean(params.impactReport);
+  const hasRelatedTestsInContext = params.contextBundle.items.some(
+    (i) => i.sourceType === 'related_test',
+  );
+  const hasImpactedTests = (params.impactReport?.impactedTests.length ?? 0) > 0;
+
+  const testSuiteState: TestSuiteDetectionState =
+    test ||
+    hasRelatedTestsInContext ||
+    hasImpactedTests ||
+    params.repositoryHasTests
+      ? 'tests_identified'
+      : params.repositoryTestSuiteConfirmedAbsent
+        ? 'no_test_suite_confirmed'
+        : 'no_test_suite_positively_identified';
+
+  let testExecutionState: TestExecutionState;
+  if (executedTestChecks.length > 0) {
+    const allPassed = executedTestChecks.every((c) => c.passed);
+    testExecutionState = trustedCiEvidence
+      ? allPassed
+        ? 'trusted_ci_passed'
+        : 'trusted_ci_failed'
+      : allPassed
+        ? 'passed'
+        : 'failed';
+  } else if (infraUnavailable) {
+    testExecutionState = 'infrastructure_unavailable';
+  } else if (testExplicitNotExecuted || testSuiteState === 'tests_identified') {
+    testExecutionState = 'not_executed';
+  } else {
+    testExecutionState = 'not_attempted';
+  }
+
+  const aiChangeSummary = Boolean(params.aiChangeSummaryUsed ?? false);
+  const aiBehavioralReasoning = Boolean(
+    params.aiBehavioralReasoningUsed ?? params.aiUsed ?? false,
+  );
+  // Behavioral reasoning coverage must never be inflated by summary-only AI
+  const aiReasoning = aiBehavioralReasoning;
+  const aiEvidenceVerification = Boolean(
+    params.aiEvidenceVerifiedUsed ?? aiBehavioralReasoning,
+  );
+  const deterministicAnalysis =
+    diffPatternScan || build || typecheck || lint || staticAnalysis;
+  const executionVerification = build || typecheck || test;
 
   const missingVerificationAreas: string[] = [];
   if (!build && !typecheck) {
     missingVerificationAreas.push('build/typecheck execution');
   }
   if (!test) {
-    missingVerificationAreas.push('automated test execution');
+    missingVerificationAreas.push(
+      testExecutionState === 'infrastructure_unavailable'
+        ? 'automated test execution (infrastructure unavailable)'
+        : 'automated test execution',
+    );
   }
   if (!lint && !staticAnalysis) {
     missingVerificationAreas.push('lint/static-analysis execution');
   }
-  if (!aiReasoning) {
-    missingVerificationAreas.push('AI semantic reasoning');
+  if (!aiChangeSummary) {
+    missingVerificationAreas.push('AI change summary');
+  }
+  if (!aiBehavioralReasoning) {
+    missingVerificationAreas.push('AI behavioral reasoning');
   }
 
+  const hasPassingTestExecution =
+    test && executedTestChecks.every((c) => c.passed);
   const sufficientForApproval =
-    (aiReasoning && (test || build || typecheck)) ||
-    (test && (build || typecheck || staticAnalysis));
+    hasPassingTestExecution &&
+    (build ||
+      typecheck ||
+      lint ||
+      staticAnalysis ||
+      aiBehavioralReasoning ||
+      diffPatternScan);
 
   return {
     build,
@@ -90,6 +177,19 @@ export function computeEvaluationCoverage(params: {
     test,
     staticAnalysis,
     aiReasoning,
+    aiChangeSummary,
+    aiBehavioralReasoning,
+    aiEvidenceVerification,
+    deterministicAnalysis,
+    executionVerification,
+    evidenceCategories: {
+      static: diffPatternScan || impactGraphAnalysis || staticAnalysis || lint,
+      execution: build || typecheck || lint || test,
+      reasoning: aiBehavioralReasoning,
+    },
+    testSuiteState,
+    testExecutionState,
+    trustedCiEvidence,
     diffPatternScan,
     impactGraphAnalysis,
     sufficientForApproval,
@@ -109,18 +209,25 @@ function classifyRecommendation(
   const hasHighConfirmed = findings.some(
     (f) => f.classification === 'confirmed_finding' && f.severity === 'high',
   );
-  if (hasHighConfirmed || score < 60) {
+  if (hasHighConfirmed) {
     return 'request_changes';
   }
 
-  const hasCriticalConcern = findings.some(
+  const hasUnresolvedHighOrCriticalConcern = findings.some(
     (f) =>
-      f.classification === 'potential_concern' && f.severity === 'critical',
+      f.classification === 'potential_concern' &&
+      (f.severity === 'critical' || f.severity === 'high'),
   );
-  if (hasCriticalConcern || !evaluationCoverage.sufficientForApproval) {
+  if (
+    hasUnresolvedHighOrCriticalConcern ||
+    !evaluationCoverage.sufficientForApproval
+  ) {
     return 'needs_review';
   }
 
+  if (score < 60) {
+    return 'request_changes';
+  }
   if (score < 80) {
     return 'needs_review';
   }
@@ -133,32 +240,29 @@ function classifyRecommendation(
 function evaluateStandardDimension(params: {
   actionableCount: number;
   totalDeduction: number;
-  hasSubstantiveCheck: boolean;
+  hasExecutionCheck: boolean;
   hasFullCheck: boolean;
-  hasDiffPatternScan: boolean;
+  hasPartialSignal: boolean;
   fullLabel: string;
   partialLabel: string;
-  patternOnlyLabel: string;
+  unverifiedLabel: string;
 }): { status: DimensionStatus; score: number | null; rationale: string } {
-  if (!params.hasSubstantiveCheck) {
-    if (!params.hasDiffPatternScan) {
+  if (!params.hasExecutionCheck) {
+    if (!params.hasPartialSignal) {
       return {
         status: 'not_evaluated',
         score: null,
-        rationale: `Not evaluated: ${params.patternOnlyLabel}`,
+        rationale: `Not evaluated: ${params.unverifiedLabel}`,
       };
     }
-    if (params.actionableCount === 0) {
-      return {
-        status: 'partially_evaluated',
-        score: null,
-        rationale: `Partially evaluated (${params.patternOnlyLabel}). No defects detected by regex scan, but substantive verification did not run.`,
-      };
-    }
+    const suffix =
+      params.actionableCount > 0
+        ? ` ${params.actionableCount} concern(s) identified without execution verification.`
+        : '';
     return {
       status: 'partially_evaluated',
-      score: Math.max(0, Math.min(100, 100 - params.totalDeduction)),
-      rationale: `${params.actionableCount} pattern concern(s) found (${params.patternOnlyLabel}); substantive checks did not run.`,
+      score: null,
+      rationale: `Partially evaluated (${params.unverifiedLabel}).${suffix}`,
     };
   }
 
@@ -182,20 +286,26 @@ function evaluateStandardDimension(params: {
 
 /**
  * Evaluates category scores, aggregate score, and recommendation using a hybrid model
- * that tracks verification coverage honestly, avoids 100/100 evaluated scores when
- * substantive checks did not run, routes unverified PRs to needs_review, and overrides
- * high scores on confirmed critical blockers.
+ * that keeps Static, Execution, and Reasoning evidence distinct, avoids numeric scores
+ * when execution evidence is absent, routes unverified PRs to needs_review, and enforces
+ * confirmed critical blockers independently of aggregate score.
  */
 export function scoreDecisionEvaluation(params: {
   findings: ReviewFinding[];
   contextBundle: PreparedContextBundle;
   impactReport?: ImpactAnalysisReport;
   deterministicChecks?: DeterministicCheckInput[];
+  aiChangeSummaryUsed?: boolean;
+  aiBehavioralReasoningUsed?: boolean;
+  aiEvidenceVerifiedUsed?: boolean;
   aiUsed?: boolean;
+  repositoryHasTests?: boolean;
+  repositoryTestSuiteConfirmedAbsent?: boolean;
   config?: ScoringConfig;
 }): {
   dimensionAssessments: DimensionAssessment[];
   score: number;
+  scoreSummary: ScoreSummary;
   recommendation: ReviewRecommendation;
   blockerOverrideApplied: boolean;
   blockers: ReviewFinding[];
@@ -206,8 +316,15 @@ export function scoreDecisionEvaluation(params: {
     contextBundle: params.contextBundle,
     impactReport: params.impactReport,
     deterministicChecks: params.deterministicChecks,
-    aiUsed: params.aiUsed ?? false,
+    aiChangeSummaryUsed: params.aiChangeSummaryUsed,
+    aiBehavioralReasoningUsed: params.aiBehavioralReasoningUsed,
+    aiEvidenceVerifiedUsed: params.aiEvidenceVerifiedUsed,
+    aiUsed: params.aiUsed,
+    repositoryHasTests: params.repositoryHasTests,
+    repositoryTestSuiteConfirmedAbsent:
+      params.repositoryTestSuiteConfirmedAbsent,
   });
+  const aiBehavioralRan = Boolean(evaluationCoverage.aiBehavioralReasoning);
 
   const allDimensions: EvaluationDimension[] = [
     'technical_correctness',
@@ -262,21 +379,21 @@ export function scoreDecisionEvaluation(params: {
       const evaluated = evaluateStandardDimension({
         actionableCount,
         totalDeduction,
-        hasSubstantiveCheck:
+        hasExecutionCheck:
           evaluationCoverage.build ||
           evaluationCoverage.typecheck ||
-          evaluationCoverage.staticAnalysis ||
-          evaluationCoverage.aiReasoning,
+          evaluationCoverage.staticAnalysis,
         hasFullCheck:
           (evaluationCoverage.build || evaluationCoverage.typecheck) &&
           (evaluationCoverage.staticAnalysis ||
-            evaluationCoverage.aiReasoning ||
+            aiBehavioralRan ||
             (evaluationCoverage.build && evaluationCoverage.typecheck)),
-        hasDiffPatternScan: evaluationCoverage.diffPatternScan,
+        hasPartialSignal:
+          evaluationCoverage.diffPatternScan || aiBehavioralRan,
         fullLabel: 'Evaluated',
         partialLabel: 'Partially evaluated',
-        patternOnlyLabel:
-          'diff secret/eval scan only — no build, typecheck, static analysis, or AI reasoning ran',
+        unverifiedLabel:
+          'no build, typecheck, or static analysis executed',
       });
       dimensionAssessments.push({ dimension, ...evaluated });
       continue;
@@ -286,14 +403,19 @@ export function scoreDecisionEvaluation(params: {
       const evaluated = evaluateStandardDimension({
         actionableCount,
         totalDeduction,
-        hasSubstantiveCheck:
-          evaluationCoverage.aiReasoning || evaluationCoverage.staticAnalysis,
-        hasFullCheck: evaluationCoverage.aiReasoning,
-        hasDiffPatternScan: evaluationCoverage.diffPatternScan,
+        hasExecutionCheck:
+          aiBehavioralRan &&
+          (evaluationCoverage.test || evaluationCoverage.staticAnalysis),
+        hasFullCheck: aiBehavioralRan && evaluationCoverage.test,
+        hasPartialSignal:
+          evaluationCoverage.diffPatternScan ||
+          aiBehavioralRan ||
+          evaluationCoverage.staticAnalysis,
         fullLabel: 'Evaluated',
         partialLabel: 'Partially evaluated',
-        patternOnlyLabel:
-          'diff empty-catch scan only — no AI behavioral reasoning or semantic analysis ran',
+        unverifiedLabel: aiBehavioralRan
+          ? 'AI behavioral reasoning ran, but no automated test or static execution verified runtime behavior'
+          : 'no AI behavioral reasoning or test execution verified logic behavior',
       });
       dimensionAssessments.push({ dimension, ...evaluated });
       continue;
@@ -303,18 +425,16 @@ export function scoreDecisionEvaluation(params: {
       const evaluated = evaluateStandardDimension({
         actionableCount,
         totalDeduction,
-        hasSubstantiveCheck:
-          evaluationCoverage.lint ||
-          evaluationCoverage.staticAnalysis ||
-          evaluationCoverage.aiReasoning,
+        hasExecutionCheck:
+          evaluationCoverage.lint || evaluationCoverage.staticAnalysis,
         hasFullCheck:
           (evaluationCoverage.lint || evaluationCoverage.staticAnalysis) &&
-          evaluationCoverage.aiReasoning,
-        hasDiffPatternScan: evaluationCoverage.diffPatternScan,
+          aiBehavioralRan,
+        hasPartialSignal:
+          evaluationCoverage.diffPatternScan || aiBehavioralRan,
         fullLabel: 'Evaluated',
         partialLabel: 'Partially evaluated',
-        patternOnlyLabel:
-          'diff log/TODO scan only — no linter, static analysis, or AI quality review ran',
+        unverifiedLabel: 'no linter or static analysis executed',
       });
       dimensionAssessments.push({ dimension, ...evaluated });
       continue;
@@ -323,27 +443,52 @@ export function scoreDecisionEvaluation(params: {
     if (dimension === 'test_confidence') {
       if (evaluationCoverage.test) {
         const finalScore = Math.max(0, Math.min(100, 100 - totalDeduction));
+        const sourceNote = evaluationCoverage.trustedCiEvidence
+          ? 'trusted CI test check'
+          : 'automated test check';
         dimensionAssessments.push({
           dimension,
           status: 'evaluated',
           score: finalScore,
           rationale:
             actionableCount === 0
-              ? 'Evaluated: automated test check passed with no coverage gaps identified.'
-              : `Evaluated: ${actionableCount} test finding(s) affected this dimension.`,
+              ? `Evaluated: ${sourceNote} passed with no coverage gaps identified.`
+              : `Evaluated: ${actionableCount} test finding(s) affected this dimension (${sourceNote}).`,
         });
-      } else {
+      } else if (evaluationCoverage.testSuiteState === 'tests_identified') {
+        const execDetail =
+          evaluationCoverage.testExecutionState === 'infrastructure_unavailable'
+            ? 'test execution infrastructure was unavailable'
+            : 'tests were identified in context/repo but did not execute';
         dimensionAssessments.push({
           dimension,
           status: 'partially_evaluated',
-          score:
-            actionableCount > 0
-              ? Math.max(0, Math.min(100, 100 - totalDeduction))
-              : null,
+          score: null,
+          rationale: `Partially evaluated: ${execDetail}.`,
+        });
+      } else if (
+        evaluationCoverage.testSuiteState === 'no_test_suite_confirmed'
+      ) {
+        dimensionAssessments.push({
+          dimension,
+          status: 'not_evaluated',
+          score: null,
+          rationale:
+            'Not evaluated: repository inspection confirmed no automated test suite exists.',
+        });
+      } else {
+        const stateDetail =
+          evaluationCoverage.testExecutionState === 'infrastructure_unavailable'
+            ? 'test execution infrastructure was unavailable and no test suite was positively identified'
+            : 'no test suite was positively identified in prepared context (does not prove absence in repository) and test execution did not run';
+        dimensionAssessments.push({
+          dimension,
+          status: 'not_evaluated',
+          score: null,
           rationale:
             actionableCount > 0
-              ? `Partially evaluated (automated tests did not execute): ${actionableCount} coverage gap(s) identified.`
-              : 'Partially evaluated: matching test files exist in context, but automated tests were not executed.',
+              ? `Not evaluated: ${stateDetail} (${actionableCount} coverage gap(s) flagged).`
+              : `Not evaluated: ${stateDetail}.`,
         });
       }
       continue;
@@ -390,8 +535,16 @@ export function scoreDecisionEvaluation(params: {
     }
   }
 
-  const score =
+  const rawScore =
     totalActiveWeight > 0 ? Math.round(weightedSum / totalActiveWeight) : 0;
+
+  // Numeric score is secondary and must not signal readiness when execution checks are absent
+  const cappedByMissingExecution = !evaluationCoverage.executionVerification;
+  const score = cappedByMissingExecution
+    ? Math.min(rawScore, 59)
+    : !evaluationCoverage.sufficientForApproval
+      ? Math.min(rawScore, 74)
+      : rawScore;
 
   const blockers = params.findings.filter(
     (f) =>
@@ -405,9 +558,25 @@ export function scoreDecisionEvaluation(params: {
     evaluationCoverage,
   );
 
+  const evaluatedWeightRatio = Number(Math.min(1, totalActiveWeight).toFixed(2));
+  const isCompositeMeaningful =
+    evaluatedWeightRatio >= 0.45 &&
+    Boolean(evaluationCoverage.executionVerification);
+  const scoreSummary: ScoreSummary = {
+    isCompositeMeaningful,
+    evaluatedWeightRatio,
+    cappedByMissingExecution,
+    explanation: blockerOverrideApplied
+      ? `Secondary score ${score}/100 is overridden by ${blockers.length} confirmed critical blocker(s) forcing request_changes.`
+      : !isCompositeMeaningful
+        ? `Secondary score ${score}/100 covers only ${Math.round(evaluatedWeightRatio * 100)}% of rubric weight without execution verification (capped at ${cappedByMissingExecution ? 59 : 74}); rely on recommendation and findings.`
+        : `Secondary score ${score}/100 reflects ${Math.round(evaluatedWeightRatio * 100)}% evaluated rubric weight.`,
+  };
+
   return {
     dimensionAssessments,
     score,
+    scoreSummary,
     recommendation,
     blockerOverrideApplied,
     blockers,

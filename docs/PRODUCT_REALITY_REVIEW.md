@@ -97,3 +97,14 @@ Observed live against external repository `/repos/HRMS` (`880` tracked files, `3
 > **"We are not building another Git diff viewer with an AI-generated summary. We are building a PR Review Decision Engine."**
 
 Future engineering closes the intelligence gap on top of the existing 4-engine foundation (`Repository Intelligence`, `Context Engine`, `Impact Analysis`, `Decision Engine`) per `docs/PRODUCT_ALIGNMENT_ROADMAP.md`, keeping `docs/DEVELOPMENT_ROADMAP.md` (`Phase 0`–`Phase 13`) intact as the historical foundational implementation record.
+
+---
+
+## G. Post-A6 Audit Follow-Up (`2026-12-27`, Commit `dd2b38d`)
+
+A follow-up read-only **Post-A6 System and Product Acceptance Audit** was completed on `2026-12-27` at commit `dd2b38d` and is preserved in `docs/POST_A6_SYSTEM_PRODUCT_ACCEPTANCE_AUDIT.md` (the `2026-12-25` baseline in Sections A–F above remains untouched as the historical pre-alignment record).
+
+- **Progress observed:** The system evolved beyond a basic diff scanner into an AI-assisted review workflow (`HRMS PR #1` shifted from `91/100 approve_with_comments` to `81/100 needs_review`, with grounded findings on `ResignationsController.cs` and `ResignationMapper.cs`, reduced impact noise `27 -> 10`, source evidence checks, and async worker execution).
+- **Milestone acceptance reassessment (`2026-12-27`):** `A2` (Change Understanding) and `A5` (Evidence Verification) are accepted/verified; `A1`, `A3`, `A4`, and `A6` remain **Partially Verified**. Overall product acceptance and production readiness remain **Not Ready**.
+- **Ten key remaining gaps feeding Post-A6 Stabilization (`S1`–`S6`):** (1) summary vs behavioral AI coverage collapsed in `aiUsed`; (2) `logic_behavior` can score `100/100` without actual behavioral reasoning; (3) `test_confidence` can score `80/100` when zero tests executed; (4) approval gate permits AI + build without tests; (5) AI feedback `ruleKey` (`"ai"`) is overly broad; (6) duplicate AI + deterministic missing-test findings; (7) stale context session reuse on re-runs; (8) working-tree `ripgrep` contract search instead of commit lookup; (9) target repo build/typecheck/lint/test execution absent; and (10) permissive security defaults (`SECURITY_AUTH_REQUIRED=false`, open CORS, unset `ALLOWED_REPO_ROOTS` and `GITHUB_WEBHOOK_SECRET`, missing Docker Roslyn).
+- **Next stabilization step:** `S1 — Decision Integrity` (`Ready`, `Not Started` in `docs/PRODUCT_ALIGNMENT_ROADMAP.md`).

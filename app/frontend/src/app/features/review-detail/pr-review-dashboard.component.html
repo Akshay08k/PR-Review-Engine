@@ -56,12 +56,8 @@
       </div>
 
       <div class="score-panel">
-        <div class="score-circle" [class.score-danger]="review.blockerOverrideApplied || review.score < 60">
-          <span class="score-num">{{ review.score }}</span>
-          <span class="score-denom">/100</span>
-        </div>
         <div class="rec-block">
-          <span class="rec-label">Recommendation</span>
+          <span class="rec-label">Primary Recommendation</span>
           <span
             class="badge rec-badge"
             [class.badge-success]="review.recommendation === 'approve' || review.recommendation === 'approve_with_comments'"
@@ -71,12 +67,24 @@
             {{ formatLabel(review.recommendation) }}
           </span>
         </div>
+        <div
+          class="score-circle"
+          [class.score-danger]="review.blockerOverrideApplied || review.score < 60"
+          [class.score-muted]="!(review.evaluationCoverage ?? review.changeSummary.evaluationCoverage)?.sufficientForApproval && !review.blockerOverrideApplied"
+        >
+          <span class="score-secondary-label">Score</span>
+          <span class="score-num">{{ review.score }}</span>
+          <span class="score-denom">/100</span>
+        </div>
       </div>
     </header>
 
     @if (recommendationRationale) {
       <div class="rationale-box">
         <strong>Recommendation Rationale:</strong> {{ recommendationRationale }}
+        @if (review.changeSummary.scoreSummary; as sSum) {
+          <div class="muted" style="margin-top: 0.35rem;">{{ sSum.explanation }}</div>
+        }
       </div>
     }
 
@@ -219,10 +227,18 @@
               Lint: {{ cov.lint ? 'Ran' : 'Not Run' }}
             </span>
             <span class="badge" [class.badge-success]="cov.test" [class.badge-neutral]="!cov.test">
-              Tests: {{ cov.test ? 'Ran' : 'Not Run' }}
+              Tests: {{ cov.testExecutionState ? formatLabel(cov.testExecutionState) : (cov.test ? 'Ran' : 'Not Run') }}
             </span>
-            <span class="badge" [class.badge-success]="cov.aiReasoning" [class.badge-warn]="!cov.aiReasoning">
-              AI Reasoning: {{ cov.aiReasoning ? 'Ran' : 'Not Run' }}
+            @if (cov.testSuiteState) {
+              <span class="badge badge-outline">
+                Suite: {{ formatLabel(cov.testSuiteState) }}
+              </span>
+            }
+            <span class="badge" [class.badge-success]="cov.aiChangeSummary ?? review.aiUsed" [class.badge-neutral]="!(cov.aiChangeSummary ?? review.aiUsed)">
+              AI Summary: {{ (cov.aiChangeSummary ?? review.aiUsed) ? 'Ran' : 'Not Run' }}
+            </span>
+            <span class="badge" [class.badge-success]="cov.aiBehavioralReasoning ?? cov.aiReasoning" [class.badge-warn]="!(cov.aiBehavioralReasoning ?? cov.aiReasoning)">
+              Behavioral AI: {{ (cov.aiBehavioralReasoning ?? cov.aiReasoning) ? 'Ran' : 'Not Run' }}
             </span>
             @if ((review.evidenceCalibration ?? review.changeSummary.evidenceCalibration); as cal) {
               @if (cal.totalAiCandidates > 0) {

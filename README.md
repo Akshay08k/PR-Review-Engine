@@ -13,7 +13,7 @@ This documentation captures the confirmed product direction, module boundaries, 
 1. Read `docs/02_PRODUCT_DEFINITION/PROJECT_OVERVIEW.md` for the product vision and problem.
 2. Read `docs/02_PRODUCT_DEFINITION/PRODUCT_PRINCIPLES.md` for the principles that should guide decisions.
 3. Read `docs/03_ENGINE_DESIGN/CONTEXT_ENGINE.md` and `docs/03_ENGINE_DESIGN/DECISION_ENGINE.md` for the two initial product pillars.
-4. Read `docs/PRODUCT_REALITY_REVIEW.md` for the `2026-12-25` implementation-vs-vision audit and `docs/PRODUCT_ALIGNMENT_ROADMAP.md` for active alignment milestones (`A1`–`A6`) alongside historical `docs/DEVELOPMENT_ROADMAP.md`.
+4. Read `docs/PRODUCT_REALITY_REVIEW.md` (`2026-12-25`) and `docs/POST_A6_SYSTEM_PRODUCT_ACCEPTANCE_AUDIT.md` (`2026-12-27`) for product audits, and `docs/PRODUCT_ALIGNMENT_ROADMAP.md` for Milestones `A1`–`A6` and Post-A6 Stabilization (`S1`–`S6`) alongside historical `docs/DEVELOPMENT_ROADMAP.md`.
 5. Read `docs/04_DISCOVERY/OPEN_QUESTIONS.md` before proposing architecture or implementation.
 6. Check `docs/01_PROJECT_GOVERNANCE/PROGRESS.md` before doing project work and update it when a meaningful decision or milestone is completed.
 7. Follow `docs/01_PROJECT_GOVERNANCE/AGENT_GUIDE.md` (and `AGENTS.md`) when acting as an AI coding or research agent.
@@ -31,7 +31,7 @@ Enterprise compliance SLAs, external model data-egress policies, and unresolved 
 
 ## Confirmed technology baseline
 
-The following technology baseline is confirmed and implemented across the Phases 0–11 technical foundation (`app/`), while intelligence alignment continues under `docs/PRODUCT_ALIGNMENT_ROADMAP.md`:
+The following technology baseline is confirmed and implemented across the Phases 0–11 technical foundation (`app/`) and Milestones `A1`–`A6`, while Post-A6 stabilization (`S1`–`S6`, starting with `S1 — Decision Integrity`) is tracked under `docs/PRODUCT_ALIGNMENT_ROADMAP.md`:
 
 - **Backend & runtime:** TypeScript with **NestJS** on Node.js (LTS), beginning with a modular backend (logically separating API and background worker responsibilities)
 - **Frontend:** Angular

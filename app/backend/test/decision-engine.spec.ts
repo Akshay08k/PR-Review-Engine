@@ -1080,4 +1080,455 @@ describe('Phase 7 — Decision Engine Evaluation, Evidence & Blocker Override', 
       }),
     );
   });
+
+  it('S1: keeps summary AI separate from behavioral reasoning when behavioral pass fails, preserves deterministic findings, and never inflates logic_behavior or test_confidence', async () => {
+    const { BehavioralReasoningService } = await import(
+      '../src/modules/decision-engine/behavioral-reasoning.service'
+    );
+
+    const summaryOnlyAi = {
+      isAvailable: () => true,
+      reasonStructured: jest.fn(async (req: AiReasoningRequest) => {
+        if (req.systemPrompt.includes('technical change understanding')) {
+          return {
+            provider: 'openai_compatible',
+            model: 'mock-s1',
+            data: {
+              technicalSummary: 'Updates service handler without tests.',
+              inferredIntent: 'Refactor greeting.',
+              intentAlignment: 'aligned',
+              intentAlignmentRationale: 'Matches diff.',
+              modifiedContracts: [],
+              importantChanges: [],
+              riskHypotheses: [],
+              knowledgeGaps: [],
+            },
+          };
+        }
+        throw new Error('upstream rate limit');
+      }),
+    } as unknown as AiService;
+
+    const engine = new DecisionEngineService(
+      summaryOnlyAi,
+      {} as ContextEngineService,
+      {} as ImpactAnalysisService,
+      undefined,
+      new ChangeUnderstandingService(summaryOnlyAi),
+      new BehavioralReasoningService(summaryOnlyAi),
+    );
+
+    const report = await engine.evaluate({
+      contextBundle: makeBundle({
+        items: [
+          {
+            id: 'diff-s1',
+            sourceType: 'pr_diff',
+            sourceId: 'f1',
+            filePath: 'src/service.ts',
+            explicitOrInferred: 'explicit',
+            retrievalReason: 'PR diff',
+            commitSha: 'abcdef1234567',
+            reliability: 'high',
+            priorityScore: 100,
+            estimatedTokens: 30,
+            content: '@@ -1,1 +1,2 @@\n+console.log("trace");',
+          },
+        ],
+      }),
+    });
+
+    // S1.1: Summary AI succeeded, behavioral reasoning failed -> strictly separated
+    expect(report.aiUsed).toBe(true);
+    expect(report.evaluationCoverage.aiChangeSummary).toBe(true);
+    expect(report.evaluationCoverage.aiBehavioralReasoning).toBe(false);
+    expect(report.evaluationCoverage.aiReasoning).toBe(false);
+    expect(report.evaluationCoverage.executionVerification).toBe(false);
+    expect(report.evaluationCoverage.evidenceCategories).toEqual({
+      static: true,
+      execution: false,
+      reasoning: false,
+    });
+
+    // S1.2: Unevaluated/unexecuted dimensions do not receive 100/100 or 80/100
+    const logicDim = report.dimensionAssessments.find(
+      (d) => d.dimension === 'logic_behavior',
+    );
+    const testDim = report.dimensionAssessments.find(
+      (d) => d.dimension === 'test_confidence',
+    );
+    const techDim = report.dimensionAssessments.find(
+      (d) => d.dimension === 'technical_correctness',
+    );
+    expect(logicDim?.status).toBe('partially_evaluated');
+    expect(logicDim?.score).toBeNull();
+    expect(testDim?.status).toBe('not_evaluated');
+    expect(testDim?.score).toBeNull();
+    expect(techDim?.score).toBeNull();
+
+    // Deterministic findings survive partial AI failure and score is capped secondary
+    expect(report.findings.some((f) => f.title.includes('console.log'))).toBe(true);
+    expect(report.partialFailures.length).toBeGreaterThanOrEqual(1);
+    expect(report.score).toBeLessThanOrEqual(59);
+    expect(report.recommendation).toBe('needs_review');
+  });
+
+  it('S1: prevents AI + build evidence alone from approving without test execution', async () => {
+    const passingAi = createMockAi([]);
+    const engine = new DecisionEngineService(
+      passingAi,
+      {} as ContextEngineService,
+      {} as ImpactAnalysisService,
+    );
+
+    const report = await engine.evaluate({
+      contextBundle: makeBundle(),
+      deterministicChecks: [
+        { name: 'tsc-build', category: 'build', passed: true, summary: 'Build passed' },
+      ],
+    });
+
+    expect(report.evaluationCoverage.build).toBe(true);
+    expect(report.evaluationCoverage.test).toBe(false);
+    expect(report.evaluationCoverage.aiBehavioralReasoning).toBe(true);
+    expect(report.evaluationCoverage.sufficientForApproval).toBe(false);
+    expect(report.recommendation).toBe('needs_review');
+    expect(report.score).toBeLessThanOrEqual(74);
+
+    const logicDim = report.dimensionAssessments.find(
+      (d) => d.dimension === 'logic_behavior',
+    );
+    expect(logicDim?.status).toBe('partially_evaluated');
+    expect(logicDim?.score).toBeNull();
+  });
+
+  it('S1-Hardening: enforces critical blocker precedence across scores 99, 86, 40 and routes unresolved high/critical concerns and incomplete evidence to needs_review', async () => {
+    const { scoreDecisionEvaluation } = await import(
+      '../src/modules/decision-engine/scoring-model'
+    );
+    const fullChecks = [
+      { name: 'build', category: 'build' as const, passed: true, summary: 'Passed' },
+      { name: 'lint', category: 'lint' as const, passed: true, summary: 'Passed' },
+      { name: 'test', category: 'test' as const, passed: true, summary: 'Passed' },
+    ];
+    const cleanBundle = makeBundle();
+
+    // Case 1: Aggregate score 99 + Confirmed critical -> request_changes
+    const score99 = scoreDecisionEvaluation({
+      findings: [
+        {
+          id: 'det-secret:a.ts:1',
+          dimension: 'technical_correctness',
+          classification: 'confirmed_finding',
+          severity: 'critical',
+          confidence: 'high',
+          title: 'Confirmed critical leak',
+          description: 'Hardcoded secret',
+          whyItMatters: 'Credential leak',
+          evidence: [],
+          origin: 'deterministic',
+        },
+      ],
+      contextBundle: cleanBundle,
+      deterministicChecks: fullChecks,
+      aiChangeSummaryUsed: true,
+      aiBehavioralReasoningUsed: true,
+      config: {
+        weights: {
+          technical_correctness: 0.02,
+          logic_behavior: 0.38,
+          code_quality: 0.25,
+          test_confidence: 0.25,
+          change_risk: 0.1,
+        },
+      },
+    });
+    expect(score99.score).toBe(99);
+    expect(score99.blockerOverrideApplied).toBe(true);
+    expect(score99.recommendation).toBe('request_changes');
+
+    // Case 2: Aggregate score 86 + Confirmed critical -> request_changes
+    const score86 = scoreDecisionEvaluation({
+      findings: [
+        {
+          id: 'det-secret:a.ts:2',
+          dimension: 'technical_correctness',
+          classification: 'confirmed_finding',
+          severity: 'critical',
+          confidence: 'high',
+          title: 'Confirmed critical secret',
+          description: 'Hardcoded secret',
+          whyItMatters: 'Credential leak',
+          evidence: [],
+          origin: 'deterministic',
+        },
+      ],
+      contextBundle: cleanBundle,
+      deterministicChecks: fullChecks,
+      aiChangeSummaryUsed: true,
+      aiBehavioralReasoningUsed: true,
+    });
+    expect(score86.score).toBe(86);
+    expect(score86.blockerOverrideApplied).toBe(true);
+    expect(score86.recommendation).toBe('request_changes');
+
+    // Case 3: Low score (~40) + Confirmed critical -> request_changes
+    const score40 = scoreDecisionEvaluation({
+      findings: [
+        {
+          id: 'det-secret:a.ts:3',
+          dimension: 'technical_correctness',
+          classification: 'confirmed_finding',
+          severity: 'critical',
+          confidence: 'high',
+          title: 'Critical security flaw',
+          description: 'Hardcoded secret',
+          whyItMatters: 'Security',
+          evidence: [],
+          origin: 'deterministic',
+        },
+        {
+          id: 'det-check:test:unit',
+          dimension: 'test_confidence',
+          classification: 'confirmed_finding',
+          severity: 'critical',
+          confidence: 'high',
+          title: 'Test suite failed',
+          description: 'Multiple tests failed',
+          whyItMatters: 'Regression',
+          evidence: [],
+          origin: 'deterministic',
+        },
+        {
+          id: 'ai:logic:1',
+          dimension: 'logic_behavior',
+          classification: 'confirmed_finding',
+          severity: 'critical',
+          confidence: 'high',
+          title: 'Critical logic crash',
+          description: 'Null dereference',
+          whyItMatters: 'Crash',
+          evidence: [],
+          origin: 'ai_reasoned',
+        },
+        {
+          id: 'ai:quality:1',
+          dimension: 'code_quality',
+          classification: 'confirmed_finding',
+          severity: 'critical',
+          confidence: 'high',
+          title: 'Critical quality failure',
+          description: 'Severe fault',
+          whyItMatters: 'Broken',
+          evidence: [],
+          origin: 'ai_reasoned',
+        },
+      ],
+      contextBundle: cleanBundle,
+      deterministicChecks: [
+        { name: 'build', category: 'build', passed: true, summary: 'Passed' },
+        { name: 'lint', category: 'lint', passed: true, summary: 'Passed' },
+        { name: 'test', category: 'test', passed: false, summary: 'Failed' },
+      ],
+      aiChangeSummaryUsed: true,
+      aiBehavioralReasoningUsed: true,
+    });
+    expect(score40.score).toBeLessThanOrEqual(56);
+    expect(score40.blockerOverrideApplied).toBe(true);
+    expect(score40.recommendation).toBe('request_changes');
+
+    // Case 4: High score (95+) + Unresolved critical-risk concern -> needs_review
+    const criticalConcern95 = scoreDecisionEvaluation({
+      findings: [
+        {
+          id: 'ai:auth:1',
+          dimension: 'logic_behavior',
+          classification: 'potential_concern',
+          severity: 'critical',
+          confidence: 'medium',
+          title: 'Potential auth bypass',
+          description: 'Role casing may differ',
+          whyItMatters: 'Access risk',
+          evidence: [],
+          origin: 'ai_reasoned',
+        },
+      ],
+      contextBundle: cleanBundle,
+      deterministicChecks: fullChecks,
+      aiChangeSummaryUsed: true,
+      aiBehavioralReasoningUsed: true,
+      config: {
+        weights: {
+          technical_correctness: 0.35,
+          logic_behavior: 0.1,
+          code_quality: 0.2,
+          test_confidence: 0.25,
+          change_risk: 0.1,
+        },
+      },
+    });
+    expect(criticalConcern95.score).toBeGreaterThanOrEqual(95);
+    expect(criticalConcern95.blockerOverrideApplied).toBe(false);
+    expect(criticalConcern95.recommendation).toBe('needs_review');
+
+    // Unresolved high-risk concern must also route to needs_review, never approve_with_comments
+    const highConcern95 = scoreDecisionEvaluation({
+      findings: [
+        {
+          id: 'ai:rbac:1',
+          dimension: 'change_risk',
+          classification: 'potential_concern',
+          severity: 'high',
+          confidence: 'high',
+          title: 'Unresolved RBAC scope risk',
+          description: 'Manager scoping unverified',
+          whyItMatters: 'Privilege risk',
+          evidence: [],
+          origin: 'ai_reasoned',
+        },
+      ],
+      contextBundle: cleanBundle,
+      deterministicChecks: fullChecks,
+      aiChangeSummaryUsed: true,
+      aiBehavioralReasoningUsed: true,
+    });
+    expect(highConcern95.score).toBeGreaterThanOrEqual(95);
+    expect(highConcern95.recommendation).toBe('needs_review');
+
+    // Case 5: No blocker, mandatory evidence incomplete (no tests) -> needs_review + capped secondary score
+    const incompleteNoTests = scoreDecisionEvaluation({
+      findings: [],
+      contextBundle: cleanBundle,
+      deterministicChecks: [
+        { name: 'build', category: 'build', passed: true, summary: 'Passed' },
+      ],
+      aiChangeSummaryUsed: true,
+      aiBehavioralReasoningUsed: true,
+    });
+    expect(incompleteNoTests.evaluationCoverage.sufficientForApproval).toBe(false);
+    expect(incompleteNoTests.score).toBeLessThanOrEqual(74);
+    expect(incompleteNoTests.recommendation).toBe('needs_review');
+    expect(incompleteNoTests.scoreSummary.explanation).toContain('Secondary score');
+
+    // Case 6: Score >= 95, No blocker, mandatory evidence satisfied -> eligible for approval
+    const cleanApproved = scoreDecisionEvaluation({
+      findings: [],
+      contextBundle: cleanBundle,
+      deterministicChecks: fullChecks,
+      aiChangeSummaryUsed: true,
+      aiBehavioralReasoningUsed: true,
+    });
+    expect(cleanApproved.score).toBe(100);
+    expect(cleanApproved.evaluationCoverage.sufficientForApproval).toBe(true);
+    expect(cleanApproved.scoreSummary.isCompositeMeaningful).toBe(true);
+    expect(cleanApproved.recommendation).toBe('approve');
+  });
+
+  it('S1-Hardening: distinguishes all test-suite existence and execution states including infra unavailable, trusted CI, and unknown repo absence', async () => {
+    const { scoreDecisionEvaluation } = await import(
+      '../src/modules/decision-engine/scoring-model'
+    );
+    const bundleWithoutTests = makeBundle({
+      items: [makeBundle().items[0]],
+    });
+
+    // 1. Unknown / not positively identified in context (does not claim repo has no tests)
+    const unknownState = scoreDecisionEvaluation({
+      findings: [],
+      contextBundle: bundleWithoutTests,
+    });
+    expect(unknownState.evaluationCoverage.testSuiteState).toBe(
+      'no_test_suite_positively_identified',
+    );
+    expect(unknownState.evaluationCoverage.testExecutionState).toBe('not_attempted');
+    const unknownTestDim = unknownState.dimensionAssessments.find(
+      (d) => d.dimension === 'test_confidence',
+    );
+    expect(unknownTestDim?.status).toBe('not_evaluated');
+    expect(unknownTestDim?.score).toBeNull();
+    expect(unknownTestDim?.rationale).toContain(
+      'does not prove absence in repository',
+    );
+
+    // 2. Confirmed absent through repository inspection
+    const confirmedAbsent = scoreDecisionEvaluation({
+      findings: [],
+      contextBundle: bundleWithoutTests,
+      repositoryTestSuiteConfirmedAbsent: true,
+    });
+    expect(confirmedAbsent.evaluationCoverage.testSuiteState).toBe(
+      'no_test_suite_confirmed',
+    );
+    expect(
+      confirmedAbsent.dimensionAssessments.find(
+        (d) => d.dimension === 'test_confidence',
+      )?.rationale,
+    ).toContain('confirmed no automated test suite exists');
+
+    // 3. Tests identified in context but not executed
+    const identifiedNotRun = scoreDecisionEvaluation({
+      findings: [],
+      contextBundle: makeBundle(), // includes test/service.spec.ts
+    });
+    expect(identifiedNotRun.evaluationCoverage.testSuiteState).toBe(
+      'tests_identified',
+    );
+    expect(identifiedNotRun.evaluationCoverage.testExecutionState).toBe(
+      'not_executed',
+    );
+    expect(
+      identifiedNotRun.dimensionAssessments.find(
+        (d) => d.dimension === 'test_confidence',
+      )?.status,
+    ).toBe('partially_evaluated');
+    expect(
+      identifiedNotRun.dimensionAssessments.find(
+        (d) => d.dimension === 'test_confidence',
+      )?.score,
+    ).toBeNull();
+
+    // 4. Infrastructure unavailable even when test check entry supplied
+    const infraUnavailable = scoreDecisionEvaluation({
+      findings: [],
+      contextBundle: makeBundle(),
+      deterministicChecks: [
+        {
+          name: 'jest',
+          category: 'test',
+          passed: false,
+          executionStatus: 'infrastructure_unavailable',
+          summary: 'Docker test runner unavailable',
+        },
+      ],
+    });
+    expect(infraUnavailable.evaluationCoverage.test).toBe(false);
+    expect(infraUnavailable.evaluationCoverage.testExecutionState).toBe(
+      'infrastructure_unavailable',
+    );
+    expect(infraUnavailable.evaluationCoverage.sufficientForApproval).toBe(false);
+    expect(infraUnavailable.recommendation).toBe('needs_review');
+
+    // 5. Trustworthy external CI evidence passed -> eligible for approval
+    const trustedCiPassed = scoreDecisionEvaluation({
+      findings: [],
+      contextBundle: bundleWithoutTests,
+      deterministicChecks: [
+        {
+          name: 'github-actions-ci',
+          category: 'test',
+          passed: true,
+          source: 'trusted_ci',
+          summary: 'CI suite 42/42 passed',
+        },
+      ],
+      aiChangeSummaryUsed: true,
+      aiBehavioralReasoningUsed: true,
+    });
+    expect(trustedCiPassed.evaluationCoverage.trustedCiEvidence).toBe(true);
+    expect(trustedCiPassed.evaluationCoverage.testExecutionState).toBe(
+      'trusted_ci_passed',
+    );
+    expect(trustedCiPassed.evaluationCoverage.sufficientForApproval).toBe(true);
+    expect(trustedCiPassed.recommendation).toBe('approve');
+  });
 });

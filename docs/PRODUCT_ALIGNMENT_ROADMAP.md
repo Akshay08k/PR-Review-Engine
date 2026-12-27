@@ -8,9 +8,10 @@
 
 ## Current Tracking Summary
 
-- **Overall Current Track:** `Product-Alignment Track`
-- **Next Active Milestone:** `A6 — Reviewer Experience & Asynchronous Workflow` (`Testing` — implemented and verified via Karma `3/3`, `ng build`, and live Docker async job execution; live Chrome UI inspection pending host browser connection)
-- **Completed Alignment Milestones:** `A1` (`Verified` `2026-12-25`), `A2` (`Verified` `2026-12-27`), `A3` (`Verified` `2026-12-27`), `A4` (`Verified` `2026-12-27`), `A5` (`Verified` `2026-12-27`)
+- **Overall Current Track:** `Post-A6 Stabilization Track` (`S1`–`S6`, initiated after the `2026-12-27` audit in `docs/POST_A6_SYSTEM_PRODUCT_ACCEPTANCE_AUDIT.md`)
+- **Next Active Milestone:** `S2 — Feedback and Context Correctness` (`Ready`, `Not Started`)
+- **Completed Stabilization Milestones:** `S1` (`Verified` `2026-12-27`)
+- **Product-Alignment Baseline (`A1`–`A6`):** `A1`–`A5` implementation records `Verified`, `A6` in `Testing` (per `2026-12-27` Post-A6 audit at commit `dd2b38d`: `A2` and `A5` are accepted/verified; `A1`, `A3`, `A4`, and `A6` remain partially verified with stabilization items tracked in `S1`–`S6`)
 - **Reference Acceptance Benchmark:** `HRMS PR #1` (`9cf971834dd5850dcfc1c2fd5ea8a45097614bb2` — *"Made Resignation Dynamic"*)
 - **Last Updated:** `2026-12-27`
 
@@ -243,3 +244,237 @@ Upgrade the Angular UI and review execution path so reviewers experience a respo
 
 ### 8. Status
 `Testing` (`2026-12-27`) — Implemented async job triggers (`POST /reviews/enqueue/:prRevisionId` + `GET /reviews/jobs/:jobId` polling via `PrReviewApiService.watchReviewJob` in `RepositoryDashboardComponent` and `PrReviewDashboardComponent`), Recommendation Rationale summary, Semantic Change Summary & Review Walkthrough, separated Verified / Partially Verified / Unverified dimension sections, risk-explained impact exposure lanes, and rejected AI candidate auditability. Verified via Angular `ng build`, Karma `ChromeHeadless` (`3/3`), live Docker frontend serving (`main-YYA7PAQI.js`), and live Docker async `HRMS PR #1` job execution (`63788e22-952d-4f17-941b-5fadff074b2c`, `queued -> running -> completed`, `recommendation: needs_review`, `score: 81`). Live Chrome DevTools inspection is pending host remote debugging (`chrome://inspect/#remote-debugging`) or manual UI confirmation at `http://localhost:4200`.
+
+---
+
+## Post-A6 Stabilization Track (`S1`–`S6`)
+
+Following the `2026-12-27` **Post-A6 System and Product Acceptance Audit** (`docs/POST_A6_SYSTEM_PRODUCT_ACCEPTANCE_AUDIT.md`, commit `dd2b38d`), milestones `A1`–`A6` demonstrated a working AI-assisted engineering pipeline (`A2` and `A5` verified; `A1`, `A3`, `A4`, and `A6` partially verified), but exposed correctness, coverage, scoring, context-freshness, and security-default gaps that prevent the system from being trusted as a standalone PR decision engine. Stabilization milestones `S1`–`S6` resolve those gaps without reopening or rewriting `A1`–`A6` historical records.
+
+| ID | Track | Focus | Dependencies | Status |
+|---|---|---|---|---|
+| **S1** | Decision Integrity | Honest coverage, scoring, and approval decisions | Post-A6 Audit (`A1`–`A6`) | `Verified` (`2026-12-27`) |
+| **S2** | Feedback and Context Correctness | Feedback isolation, deduplication, cache freshness, commit-pinned context | S1 | `Ready` (`Not Started`) |
+| **S3** | Behavioral Reasoning Reliability | Structured risk-hypothesis resolution and reasoning consistency | S2 | `Not Started` |
+| **S4** | Security and Integration Readiness | Authentication, repository boundaries, webhook security, tenant isolation | S1 | `Not Started` |
+| **S5** | Reviewer Experience Acceptance | End-to-end UX verification, PR metadata, diff viewer, score presentation | S1–S3 | `Not Started` |
+| **S6** | Verification Infrastructure | Actual build/test execution or CI evidence ingestion, Docker Roslyn, larger repository benchmarks | S1–S5 | `Not Started` |
+
+---
+
+## Milestone S1 — Decision Integrity
+
+### 1. Objective
+Ensure evaluation coverage flags, dimension scores, evidence categories, and approval gates accurately reflect what was actually analyzed and verified—eliminating misleading `100/100` / `80/100` unverified scores, collapsed AI coverage signals, and zero-test approval paths before proceeding to `S2`–`S6`.
+
+### 2. Implementation Precondition
+Before deciding exact code changes, inspect the existing runtime implementation in `decision-engine.service.ts`, `scoring-model.ts`, `decision-engine.types.ts`, `deterministic-evaluator.ts`, and `pr-review-dashboard.component.ts/.html` so fixes fit the actual module structure cleanly without breaking existing `A1`–`A6` capabilities.
+
+### 3. Scope
+
+#### S1.1 — Separate AI Coverage
+Currently, `aiUsed` (`understandingRes.aiUsed || findingsRes.aiUsed`) merges Change Understanding AI and Behavioral Reasoning AI into a single signal. The engine must independently represent:
+- Change understanding / summary coverage.
+- Behavioral reasoning coverage.
+- Evidence verification coverage.
+- Deterministic analysis coverage.
+- Execution verification coverage, where available.
+
+A successful summary-generation call must never imply that behavioral reasoning succeeded or ran.
+
+#### S1.2 — Honest Evaluation Dimensions
+- `logic_behavior` must **not** receive `100/100` `evaluated` merely because an AI summary exists.
+- `test_confidence` must **not** receive a positive score (`80/100`) when no test execution or acceptable test evidence exists.
+- An unevaluated dimension must remain explicitly `not_evaluated` (or an explicit unverified state), never mislabeled `evaluated`.
+- Missing evidence must not be interpreted as successful verification.
+- Preserve the clear distinction between a negative result (failing check/defect), an unavailable result (check infrastructure not present or failed), and a dimension that was never evaluated.
+
+#### S1.3 — Approval Gate Integrity
+Currently, `sufficientForApproval` can accept `aiReasoning && (build || typecheck || test)` without requiring test evidence. Establish an explicit approval policy that:
+- Prevents `approve` or `approve_with_comments` when required verification evidence is missing.
+- Never lets AI summaries substitute for behavioral reasoning or execution evidence.
+- Never lets an aggregate score override a critical confirmed blocker.
+- Distinguishes unavailable test infrastructure from successfully executed tests.
+- Leaves clean room for trustworthy CI-provided test evidence (while avoiding the false assumption that every repository has a test suite—policy details remain tracked in `docs/04_DISCOVERY/OPEN_QUESTIONS.md`).
+
+#### S1.4 — Independent Evidence Categories
+Represent and respect three non-substitutable evidence categories:
+1. **Static evidence:** Source structure, symbols, references, deterministic checks, and code-level observations.
+2. **Execution evidence:** Build, typecheck, lint, test results, or trustworthy CI-provided results.
+3. **Reasoning evidence:** AI-assisted behavioral analysis, risk hypotheses, and explanations grounded in source evidence.
+
+One category must never substitute for another (e.g., a clean build does not prove behavioral correctness; passing tests do not prove every line is right; an AI explanation does not confirm a runtime defect; an unexecuted test suite is not a passing test suite).
+
+#### S1.5 — Score and Recommendation Relationship
+- Recommendation and verification coverage must serve as the primary decision communication.
+- The numeric score must remain **secondary**.
+- A high numeric score must not visually or logically imply approval when required evidence is missing.
+- Critical confirmed blockers must independently constrain the final recommendation.
+
+### 4. Dependencies
+- Existing `A1`–`A6` codebase and `2026-12-27` Post-A6 audit baseline (`dd2b38d`).
+
+### 5. Expected Deliverables
+- Separated coverage flags (`summary` vs `behavioral reasoning` vs `evidence verification` vs `deterministic` vs `execution`) in Decision Engine types, scoring, persistence, and UI.
+- Corrected dimension scoring (`logic_behavior`, `test_confidence`) and hardened approval-gate rules in `scoring-model.ts` without inventing ungrounded ad-hoc weights.
+- Updated Decision Engine unit/integration suites and live `HRMS PR #1` regression verification.
+
+### 6. Acceptance Criteria
+1. Summary AI success cannot increase behavioral reasoning coverage.
+2. No execution-based verification dimension receives a positive verified score without corresponding execution evidence.
+3. Unevaluated dimensions remain explicitly unevaluated.
+4. Missing test evidence cannot be represented as passing test evidence.
+5. AI + build evidence alone cannot bypass the defined approval policy.
+6. Critical confirmed blockers cannot be overridden by an aggregate score.
+7. AI failure does not erase valid deterministic findings.
+8. Existing review functionality and previously accepted `A1`–`A6` behavior must not regress.
+9. The `HRMS` benchmark PR (`PR #1`, `9cf971834d`) must be rerun and compared against the `2026-12-27` audit baseline (`81/100 needs_review`).
+10. Automated tests must cover scoring, coverage calculation, approval decisions, and failure/fallback behavior.
+
+### 7. Verification Strategy
+- Targeted Jest unit/integration tests covering independent AI coverage splitting, `logic_behavior`/`test_confidence` non-inflation, approval-gate edge cases, critical blocker override, and partial AI fallback; plus full backend/frontend test suites and live `HRMS PR #1` before/after comparison.
+
+### 8. Status
+`Verified` (`2026-12-27`, including `S1 Acceptance Hardening`) — Separated `aiChangeSummary`, `aiBehavioralReasoning` (`aiReasoning`), `aiEvidenceVerification`, `deterministicAnalysis`, `executionVerification`, and `evidenceCategories` (`static`, `execution`, `reasoning`) in `EvaluationCoverage` (`decision-engine.types.ts`, `decision-engine.service.ts`, `scoring-model.ts`); removed `100/100` `logic_behavior`, `80/100` `test_confidence`, and unexecuted `technical_correctness`/`code_quality` numeric scores (`score: null` without execution checks); introduced 8 explicit `testSuiteState` / `testExecutionState` combinations (`tests_identified`, `no_test_suite_positively_identified`, `no_test_suite_confirmed`, `passed`, `failed`, `not_executed`, `not_attempted`, `infrastructure_unavailable`, `trusted_ci_passed`, `trusted_ci_failed`) so missing tests in context never claim repository absence; required passing `test` execution (`passed` or `trusted_ci_passed`) in `sufficientForApproval` so `AI + build` without tests cannot bypass `needs_review`; enforced confirmed `critical` blocker precedence (`request_changes`) at scores `99`, `86`, and `40` while routing unresolved `critical` and `high` `potential_concern` findings to `needs_review`; added `ScoreSummary` (`isCompositeMeaningful`, `evaluatedWeightRatio`, `cappedByMissingExecution`, `explanation`) keeping numeric scores secondary (`<= 59` without execution, `<= 74` without `sufficientForApproval`); and updated the Angular UI to display `Primary Recommendation`, secondary muted `Score`, `ScoreSummary` rationale, and `testSuiteState`/`testExecutionState` badges. Verified with backend `tsc --noEmit`, `eslint`, `nest build`, full Jest (`21/21` suites, `55/55` tests), Angular `ng build` + Karma (`3/3`), and live Docker `HRMS PR #1` rerun (`job a8bd728d`: `status: partial`, `40/100 needs_review`, `aiChangeSummary: true`, `aiBehavioralReasoning: false`, `testSuiteState: no_test_suite_positively_identified`, `testExecutionState: not_attempted`, `scoreSummary.isCompositeMeaningful: false`, `evaluatedWeightRatio: 0.1`, preserving deterministic findings when behavioral AI failed).
+
+#### S1 Acceptance Criterion Classification (`2026-12-27`)
+1. Summary AI coverage isolated from behavioral reasoning coverage: `Tested and Verified` (Jest + live `job a8bd728d`).
+2. No execution-based dimension receives a positive verified score without execution evidence: `Tested and Verified` (Jest + live `job a8bd728d`).
+3. Unevaluated dimensions remain explicitly unevaluated (`null` score, no zero fill): `Tested and Verified` (Jest + live `job a8bd728d`).
+4. Missing test evidence & test-suite existence states distinct from confirmed absence or passing execution: `Tested and Verified` (Jest across all 8 states; repo-wide absence scanner `no_test_suite_confirmed` hook exists in data model, automatic repo scan `Deferred` to `S6`).
+5. `AI + build` without test evidence cannot bypass approval gate (`needs_review`): `Tested and Verified` (Jest).
+6. Critical confirmed blockers override aggregate scores (`99`, `86`, `40` -> `request_changes`); unresolved `critical`/`high` concerns route to `needs_review`: `Tested and Verified` (Jest).
+7. AI failure preserves deterministic findings (`status: partial`, graceful degradation): `Tested and Verified` (Jest + live `job a8bd728d`).
+8. No regression in existing `A1`–`A6` behavior or frontend/backend suites: `Tested and Verified` (`21/21` Jest suites, `3/3` Karma specs).
+9. Live `HRMS PR #1` benchmark rerun compared against audit baseline (`81/100 needs_review`): `Tested and Verified` (`40/100 needs_review`, secondary `ScoreSummary`, honest coverage flags).
+10. Automated tests cover scoring, coverage, approval decisions, blocker precedence, test states, and AI failure fallback: `Tested and Verified`; live external CI webhook ingestion & automated target-repo runner remain `Partially Verified` at model boundary (`source: 'trusted_ci'` schema ready; ingestion `Deferred` to `S6`).
+
+---
+
+## Planned Stabilization Milestones (`S2`–`S6` Detailed Definitions)
+
+---
+
+### Milestone S2 — Feedback and Context Correctness (`Ready`, `Not Started`)
+
+#### 1. Objective
+Ensure reviewer feedback rules and repository context retrieval cannot silently corrupt or contaminate PR review results across reruns or repositories.
+
+#### 2. Scope
+- **AI feedback `ruleKey` isolation (`P0-1`):** Scope feedback rule keys to the relevant reasoning pass, focus area, and finding type/category where appropriate so rejecting one finding does not suppress unrelated AI findings repository-wide.
+- **Cross-source finding deduplication:** Deduplicate deterministic findings and AI-reasoned findings describing the same underlying issue (e.g., AI missing-test findings vs. `det-tests-missing`) while preserving genuinely distinct findings even when they reference the same file.
+- **Explicit re-run context freshness (`P1-3`):** Prevent review reruns from silently reusing stale `pr_context_sessions` data; introduce explicit recomputation controls (`forceRecompute`) while preserving valid commit-based cache reuse.
+- **Commit-pinned contract search (`P1-4`):** Derive contract and cross-layer search context strictly from the exact reviewed commit (`headCommitSha`), eliminating fallback reads against uncommitted local working-tree files.
+
+#### 3. Dependencies
+- `S1 — Decision Integrity` (`Verified`).
+
+#### 4. Acceptance Evidence
+- Unit/integration tests verifying AI feedback rule-key isolation across focus areas and finding categories.
+- Duplicate-finding regression tests confirming overlapping deterministic + AI findings consolidate without suppressing distinct issues in the same file.
+- Rerun context freshness tests proving explicit recompute refreshes stale session context without breaking commit cache hits.
+- Tests proving reviewed contract context matches the requested `headCommitSha` commit even when the local working tree differs.
+
+#### 5. Status
+`Ready`, `Not Started`.
+
+---
+
+### Milestone S3 — Behavioral Reasoning Reliability (`Not Started`)
+
+#### 1. Objective
+Make AI behavioral reasoning systematic, risk-traceable, and repeatable across reasoning passes and context rollover windows without introducing ungrounded graph/reasoning infrastructure.
+
+#### 2. Scope
+- **Explicit risk-hypothesis resolution (`P1-5`):** Track every `AiChangeUnderstanding.riskHypotheses` item to an explicit resolution state: `Confirmed`, `Rejected with evidence`, `Uncertain`, or `Not evaluated`.
+- **Traceable linkage:** Link each resolved hypothesis to changed symbols, impacted files/symbols, inspected source evidence, and resulting findings or verification questions.
+- **Multi-pass / rollover continuity:** Ensure valid findings and unresolved hypotheses are preserved cleanly across reasoning passes and context rollover boundaries.
+- **Variance reduction:** Reduce repeated-run omission variance via structured hypothesis checklists without pretending LLM output is strictly deterministic.
+- **Confidence vs. severity separation:** Preserve clean separation between reasoning certainty and defect severity.
+
+#### 3. Dependencies
+- `S2 — Feedback and Context Correctness`.
+
+#### 4. Acceptance Evidence
+- Structured risk-resolution unit/integration tests covering all four resolution states.
+- Missing-hypothesis-resolution regression tests verifying unaddressed hypotheses surface explicitly as `Not evaluated` or `Uncertain`.
+- Repeated-run stability comparison on `HRMS PR #1` evaluating consistency of risk-hypothesis coverage.
+- Evidence traceability checks from hypothesis -> context slice -> finding/question.
+
+#### 5. Status
+`Not Started`.
+
+---
+
+### Milestone S4 — Security and Integration Readiness (`Not Started`)
+
+#### 1. Objective
+Harden runtime authentication, repository boundaries, webhook ingestion, CORS, and secret protections so the PR Review Engine is safe to expose outside trusted local development.
+
+#### 2. Scope
+- **Secure authentication defaults (`P0-2`):** Enable API authentication (`SECURITY_AUTH_REQUIRED`) cleanly through secure configuration and wire the Angular client for authenticated requests.
+- **Repository allowlist enforcement (`P0-2`):** Strictly enforce `ALLOWED_REPO_ROOTS` and reject unsafe path traversal or unapproved filesystem targets.
+- **Webhook signature verification (`P0-2`):** Require valid `GITHUB_WEBHOOK_SECRET` signatures for external webhook ingestion endpoints.
+- **Tenant & repository boundary isolation (`P3-2`):** Enforce tenant/project-scoped matching on webhook ingestion, review history, and repository API queries.
+- **CORS & secret hygiene:** Lock down CORS origins and verify token/prompt redaction (`redactSecrets`) across persisted payloads and logs.
+
+#### 3. Dependencies
+- `Phase 11` security baseline and `S1`–`S3`.
+
+#### 4. Acceptance Evidence
+- Auth bypass negative tests confirming unauthenticated requests are rejected when auth is enabled.
+- Path traversal and outside-allowlist rejection tests for repository registration/scanning.
+- Invalid/missing webhook signature rejection tests (`401`/`403`).
+- Cross-tenant / cross-repository isolation integration tests.
+
+#### 5. Status
+`Not Started`.
+
+---
+
+### Milestone S5 — Reviewer Experience Acceptance (`Not Started`)
+
+#### 1. Objective
+Verify the Angular reviewer UI end-to-end under real browser execution and ensure reviewers have PR metadata, diff hunks, secondary score framing, and optional requirement inputs without relying on raw statistics.
+
+#### 2. Scope
+- **Live Chrome E2E verification (`P2-1`):** Execute interactive Chrome DevTools / browser acceptance walkthrough covering repository registration, indexing, PR ingestion, async review queuing/polling, findings inspection, feedback submission, and error states.
+- **PR metadata visibility:** Display PR title, author, source/target branches, and commit SHA clearly in review detail views.
+- **Inline diff & hunk evidence (`P2-2`):** Render unified diff / hunk snippets alongside findings and walkthrough evidence.
+- **Visual hierarchy calibration (`P2-2`):** Keep unverified/capped numeric scores visually subordinate to primary recommendation, verification coverage, and blockers.
+- **Optional requirement / spec input (`P2-3`):** Allow reviewers to attach work-item or specification criteria cleanly so `business_compliance` and `rich` context quality can become genuinely verifiable when provided.
+
+#### 3. Dependencies
+- `S1`–`S4`.
+
+#### 4. Acceptance Evidence
+- Recorded live Chrome E2E walkthrough results covering full happy-path and error states.
+- Updated Angular component unit/Karma specs verifying PR metadata, hunk rendering, secondary score styling, and optional spec input.
+- Manual acceptance evaluation against `HRMS PR #1`.
+
+#### 5. Status
+`Not Started`.
+
+---
+
+### Milestone S6 — Verification Infrastructure (`Not Started`)
+
+#### 1. Objective
+Replace absent execution evidence with isolated, authentic build/test verification (or signed CI ingestion), Docker-ready Roslyn C# semantic analysis, and benchmarked large-PR scalability bridging into `Phase 12` & `Phase 13`.
+
+#### 2. Scope
+- **Execution verification & trusted CI ingestion (`P1-1`):** Support executing target-repository `build`, `typecheck`, `lint`, and `test` checks where supported **or** ingesting trustworthy signed CI check-run evidence.
+- **Strict execution sandboxing:** Local/container command execution must run **only** explicitly configured or allowlisted verification commands inside isolated execution boundaries with strict timeouts, memory/CPU resource limits, and non-root sandboxed worker execution — never running arbitrary untrusted repository scripts inside the main API container.
+- **Docker Roslyn packaging (`P1-2`):** Package `.NET 8` + `RoslynAnalyzer.dll` cleanly for containerized worker execution so C# semantic symbols match local capabilities.
+- **Adapter resilience & large-PR benchmarks (`P3-1`):** Add bounded retry/backoff for external AI and GitHub calls and benchmark large repositories / `400+`-file PR workflows (bridging directly into `Phase 12`).
+
+#### 3. Dependencies
+- `S1`–`S5` (especially `S4` security boundary readiness before any target-repo command execution).
+
+#### 4. Acceptance Evidence
+- Isolated build/test execution tests (enforcing command allowlists, timeouts, and non-root boundaries) and signed CI evidence ingestion tests.
+- Docker worker runtime verification executing Roslyn C# symbol analysis on `HRMS`.
+- Large-PR (`400+` files / batching & rollover) benchmark report documenting latency, memory, and retry resilience.
+
+#### 5. Status
+`Not Started`.

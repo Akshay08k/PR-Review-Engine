@@ -39,7 +39,7 @@ The product should:
 6. Produce an explainable assessment, actionable review guidance, and defensible recommendation.
 7. Communicate review limitations and unverified dimensions transparently when context or evidence is missing.
 
-> **Product Reality & Alignment:** For an audit of the current Phase 0–11 implementation against this vision and the active intelligence-alignment milestones (`A1`–`A6`), see `docs/PRODUCT_REALITY_REVIEW.md` and `docs/PRODUCT_ALIGNMENT_ROADMAP.md`.
+> **Product Reality, Acceptance Audit & Stabilization:** For the `2026-12-25` baseline audit, `2026-12-27` Post-A6 acceptance audit, and active alignment/stabilization milestones (`A1`–`A6` and `S1`–`S6`), see `docs/PRODUCT_REALITY_REVIEW.md`, `docs/POST_A6_SYSTEM_PRODUCT_ACCEPTANCE_AUDIT.md`, and `docs/PRODUCT_ALIGNMENT_ROADMAP.md`.
 
 ## 4. Core product pillars
 

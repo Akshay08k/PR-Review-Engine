@@ -217,6 +217,9 @@ export class PrReviewDashboardComponent implements OnInit {
     const highConfirmed = rev.findings.filter(
       (f) => f.classification === 'confirmed_finding' && f.severity === 'high',
     ).length;
+    const highConcerns = rev.findings.filter(
+      (f) => f.classification === 'potential_concern' && f.severity === 'high',
+    ).length;
     const criticalConcerns = rev.findings.filter(
       (f) => f.classification === 'potential_concern' && f.severity === 'critical',
     ).length;
@@ -230,9 +233,9 @@ export class PrReviewDashboardComponent implements OnInit {
       parts.push(
         `Changes requested because ${highConfirmed} confirmed high-severity finding(s) require resolution before merge.`,
       );
-    } else if (criticalConcerns > 0) {
+    } else if (criticalConcerns > 0 || highConcerns > 0) {
       parts.push(
-        `Human review required because ${criticalConcerns} critical potential concern(s) need confirmation.`,
+        `Human review required because ${criticalConcerns} critical and ${highConcerns} high-risk unresolved potential concern(s) need confirmation.`,
       );
     } else if (cov && !cov.sufficientForApproval) {
       parts.push(

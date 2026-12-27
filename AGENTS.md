@@ -5,8 +5,8 @@ This file consolidates working context, architectural boundaries, and developmen
 ## 1. Project Identity & Current Status
 
 - **Project:** PR Review Engine
-- **Stage:** Product-Alignment Implementation (`Product-Alignment Track` Milestones `A1`–`A6` in `docs/PRODUCT_ALIGNMENT_ROADMAP.md`) building on the verified Phases 0–11 foundational baseline (`docs/DEVELOPMENT_ROADMAP.md`).
-- **Repository status:** Phases 0–11 foundational modules and `app/` (`NestJS` backend + `Angular` frontend + `PostgreSQL` migrations `001`–`009`) are verified, and **Milestones A1 (`Epistemic Honesty & Graceful Degradation`), A2 (`AI-Powered Change Understanding`), A3 (`High-Signal Context Assembly`), A4 (`Deep Behavioral Reasoning & Suggested Fixes`), & A5 (`Evidence Verification & Confidence Calibration`)** are `Verified` (`2026-12-27`). **Milestone A6 (`Reviewer Experience & Asynchronous Workflow`)** is currently in `Testing` (implemented and verified with Karma + live Docker async job execution; live Chrome browser E2E check pending remote debugging).
+- **Stage:** Post-A6 Stabilization (`Post-A6 Stabilization Track` `S1`–`S6` in `docs/PRODUCT_ALIGNMENT_ROADMAP.md`) building on `A1`–`A6` and the verified Phases 0–11 foundational baseline (`docs/DEVELOPMENT_ROADMAP.md`).
+- **Repository status:** Phases 0–11 foundational modules and `app/` (`NestJS` backend + `Angular` frontend + `PostgreSQL` migrations `001`–`009`) are implemented/verified as technical baseline, Milestones `A1`–`A6` historical records stand at `A1`–`A5` `Verified` and `A6` `Testing`, and **Milestone S1 (`Decision Integrity`)** is `Verified` (`2026-12-27`). Per the `2026-12-27` **Post-A6 System & Product Acceptance Audit** (`docs/POST_A6_SYSTEM_PRODUCT_ACCEPTANCE_AUDIT.md`, commit `dd2b38d`), **Milestone S2 (`Feedback and Context Correctness`)** is the next active task (`Ready`, `Not Started`).
 - **Vision (`docs/02_PRODUCT_DEFINITION/PROJECT_OVERVIEW.md`):** Help human reviewers make faster, more consistent, evidence-based PR decisions. We are building an AI-powered **PR Review Decision Engine**, **not** another Git diff viewer with an AI-generated summary and **not** a replacement for human accountability.
 - **Confirmed Development Direction:**
   1. Implement architectural decisions that are already confirmed.
@@ -38,8 +38,8 @@ Read relevant documents before modifying a module:
 1. `README.md` — Entry point, scope boundaries, reading order, and status vocabulary.
 2. `docs/02_PRODUCT_DEFINITION/PROJECT_OVERVIEW.md` — Vision, problem statement, core components, and non-goals.
 3. `docs/02_PRODUCT_DEFINITION/PRODUCT_PRINCIPLES.md` — Agreed guiding principles (1–24).
-4. `docs/PRODUCT_REALITY_REVIEW.md` — Historical `2026-12-25` product audit comparing current code against product vision and defining the capability gap matrix and `HRMS PR #1` benchmark.
-5. `docs/PRODUCT_ALIGNMENT_ROADMAP.md` — Execution source of truth for the Product-Alignment Track (Milestones `A1`–`A6`).
+4. `docs/PRODUCT_REALITY_REVIEW.md` & `docs/POST_A6_SYSTEM_PRODUCT_ACCEPTANCE_AUDIT.md` — `2026-12-25` pre-alignment reality review and `2026-12-27` Post-A6 product acceptance audit (`dd2b38d`) establishing the `S1`–`S6` stabilization gaps.
+5. `docs/PRODUCT_ALIGNMENT_ROADMAP.md` — Execution source of truth for Milestones `A1`–`A6` and the **Post-A6 Stabilization Track (`S1`–`S6`)**.
 6. `docs/DEVELOPMENT_ROADMAP.md` — Historical foundational technical implementation roadmap (Phases `0`–`13`).
 7. `docs/03_ENGINE_DESIGN/CONTEXT_ENGINE.md` — Context Engine responsibilities, 3-layer Context Management, current retrieval gaps, and downstream AI context requirements.
 8. `docs/03_ENGINE_DESIGN/DECISION_ENGINE.md` — Decision Engine evaluation dimensions, evaluation honesty, recommendation rules, hybrid intelligence pipeline, and open scoring questions.
@@ -125,9 +125,9 @@ Do **not** introduce these into the confirmed stack without a documented reason 
 ## 6. Development Workflow & Mandatory Rules for AI Agents
 
 1. **Always inspect existing implementation before changing code:** Read relevant architecture docs and inspect the actual runtime code before modifying or creating a module.
-2. **Consult `docs/PRODUCT_REALITY_REVIEW.md` for known product gaps:** Understand which capabilities are implemented, partially implemented, mocked, or missing rather than assuming docs or UI labels equal intelligence.
-3. **Consult `docs/PRODUCT_ALIGNMENT_ROADMAP.md` for current product-alignment priorities:** Work from the active Product-Alignment milestone (`A1`–`A6`) while preserving `docs/DEVELOPMENT_ROADMAP.md` (`Phase 0`–`13`) as the historical technical record.
-4. **Follow the active milestone and its acceptance criteria:** Implement only the active milestone (currently `A6`) cleanly against its defined verification and acceptance bar.
+2. **Consult `docs/PRODUCT_REALITY_REVIEW.md` and `docs/POST_A6_SYSTEM_PRODUCT_ACCEPTANCE_AUDIT.md` for known product gaps:** Understand which capabilities are verified, partially verified, mocked, or missing rather than assuming docs or UI labels equal intelligence.
+3. **Consult `docs/PRODUCT_ALIGNMENT_ROADMAP.md` for current stabilization priorities:** Work from the active Post-A6 Stabilization milestone (`S1`–`S6`, currently `S2`) while preserving `A1`–`A6` and `docs/DEVELOPMENT_ROADMAP.md` (`Phase 0`–`13`) records intact.
+4. **Follow the active milestone and its acceptance criteria:** Implement only the active milestone (currently `S2 — Feedback and Context Correctness`, `Ready` / `Not Started`) cleanly against its defined verification and acceptance bar.
 5. **Do not automatically start the next milestone after completing one:** Verify acceptance criteria, report results, and wait for explicit direction before advancing milestones.
 6. **Preserve the existing architecture unless evidence justifies a change:** Keep Repository Intelligence, Context Engine, Impact Analysis, and Decision Engine boundaries distinct, and follow the confirmed TypeScript/NestJS/PostgreSQL/Angular/Tree-sitter/Roslyn/Git/ripgrep/Docker stack without introducing `Deferred` technologies (`Rust`, `Go`, `Python`, `Redis`, dedicated message brokers, graph databases, microservices) without documented evidence and explicit agreement.
 7. **Never mark functionality verified without running appropriate tests:** Run unit, integration, and acceptance checks and inspect real outputs before marking anything `Verified`.

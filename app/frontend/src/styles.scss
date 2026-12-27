@@ -174,3 +174,15 @@ h3 {
   font-size: 0.82rem;
   color: var(--text-muted);
 }
+
+.score-circle.score-muted {
+  background: rgba(148, 163, 184, 0.12);
+  border-color: rgba(148, 163, 184, 0.4);
+  color: var(--text-muted);
+}
+
+.score-secondary-label {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  text-transform: uppercase;
+}

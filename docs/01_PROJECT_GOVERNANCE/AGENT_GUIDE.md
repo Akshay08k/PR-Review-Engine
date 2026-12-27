@@ -68,8 +68,8 @@ If a task requires choosing between materially different product directions or t
 ## 8. Implementation discipline & Product-Alignment rules
 
 1. Always inspect existing implementation before changing code.
-2. Consult `docs/PRODUCT_REALITY_REVIEW.md` for known product gaps and `docs/PRODUCT_ALIGNMENT_ROADMAP.md` for Product-Alignment milestones (`A1`–`A6`).
-3. Follow the active milestone and its acceptance criteria (`A1` next; `Not Started`), and do **not** automatically start the next milestone after completing one.
+2. Consult `docs/PRODUCT_REALITY_REVIEW.md` and `docs/POST_A6_SYSTEM_PRODUCT_ACCEPTANCE_AUDIT.md` for known product gaps, and `docs/PRODUCT_ALIGNMENT_ROADMAP.md` for Milestones `A1`–`A6` and Post-A6 Stabilization (`S1`–`S6`).
+3. Follow the active milestone and its acceptance criteria (`S2 — Feedback and Context Correctness` next; `Ready`, `Not Started`), and do **not** automatically start `S3`–`S6` after completing `S2`.
 4. Preserve the existing architecture unless evidence justifies a change, and implement confirmed capabilities iteratively (**Build → Observe → Evaluate → Refine → Integrate**).
 5. Never mark functionality verified without running appropriate tests and inspecting runtime outputs.
 6. Strictly distinguish `Implemented and Verified`, `Implemented but Not Verified`, `Partially Implemented`, `Mocked / Placeholder`, and `Missing` capabilities.

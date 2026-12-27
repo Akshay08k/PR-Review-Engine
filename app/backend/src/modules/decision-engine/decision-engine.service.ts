@@ -22,6 +22,7 @@ import {
   FindingSeverity,
   PrDecisionReport,
   ReviewFinding,
+  ScoreSummary,
   ScoringConfig,
 } from './decision-engine.types';
 import { FindingEvidenceVerifier } from './finding-evidence-verifier.service';
@@ -129,7 +130,13 @@ export class DecisionEngineService {
       contextBundle: input.contextBundle,
       impactReport: input.impactReport,
       deterministicChecks: input.deterministicChecks,
+      aiChangeSummaryUsed: understandingRes.aiUsed,
+      aiBehavioralReasoningUsed: findingsRes.aiUsed,
+      aiEvidenceVerifiedUsed: findingsRes.aiUsed,
       aiUsed,
+      repositoryHasTests: input.repositoryHasTests,
+      repositoryTestSuiteConfirmedAbsent:
+        input.repositoryTestSuiteConfirmedAbsent,
       config: scoringConfig,
     });
 
@@ -138,6 +145,7 @@ export class DecisionEngineService {
       scored.evaluationCoverage,
       understandingRes.understanding,
       verificationRes.metrics,
+      scored.scoreSummary,
     );
     const partialFailures: DecisionPartialFailure[] = [];
     if (understandingRes.partialFailure) {
@@ -150,6 +158,9 @@ export class DecisionEngineService {
       ...calibrationNotes,
       ...verificationRes.verificationLimitations,
     ];
+    if (!scored.scoreSummary.isCompositeMeaningful) {
+      limitations.push(scored.scoreSummary.explanation);
+    }
     if (understandingRes.limitation) {
       limitations.push(understandingRes.limitation);
     }
@@ -168,6 +179,7 @@ export class DecisionEngineService {
       findings: calibratedFindings,
       dimensionAssessments: scored.dimensionAssessments,
       score: scored.score,
+      scoreSummary: scored.scoreSummary,
       recommendation: scored.recommendation,
       blockerOverrideApplied: scored.blockerOverrideApplied,
       blockers: scored.blockers,
@@ -276,6 +288,7 @@ export class DecisionEngineService {
     evaluationCoverage: EvaluationCoverage,
     aiUnderstanding?: AiChangeUnderstanding,
     evidenceCalibration?: EvidenceCalibrationMetrics,
+    scoreSummary?: ScoreSummary,
   ): ChangeSummary {
     const changedFiles = Array.from(
       new Set(
@@ -302,6 +315,7 @@ export class DecisionEngineService {
       evaluationCoverage,
       ...(aiUnderstanding ? { aiUnderstanding } : {}),
       ...(evidenceCalibration ? { evidenceCalibration } : {}),
+      ...(scoreSummary ? { scoreSummary } : {}),
       ...(prMeta ? { prIntent: prMeta.content } : {}),
     };
   }

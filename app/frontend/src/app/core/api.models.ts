@@ -132,6 +132,33 @@ export interface DimensionAssessment {
   rationale: string;
 }
 
+export type TestSuiteDetectionState =
+  | 'tests_identified'
+  | 'no_test_suite_positively_identified'
+  | 'no_test_suite_confirmed';
+
+export type TestExecutionState =
+  | 'passed'
+  | 'failed'
+  | 'not_executed'
+  | 'not_attempted'
+  | 'infrastructure_unavailable'
+  | 'trusted_ci_passed'
+  | 'trusted_ci_failed';
+
+export interface ScoreSummary {
+  isCompositeMeaningful: boolean;
+  evaluatedWeightRatio: number;
+  cappedByMissingExecution: boolean;
+  explanation: string;
+}
+
+export interface EvidenceCategoryCoverage {
+  static: boolean;
+  execution: boolean;
+  reasoning: boolean;
+}
+
 export interface EvaluationCoverage {
   build: boolean;
   typecheck: boolean;
@@ -139,6 +166,15 @@ export interface EvaluationCoverage {
   test: boolean;
   staticAnalysis: boolean;
   aiReasoning: boolean;
+  aiChangeSummary?: boolean;
+  aiBehavioralReasoning?: boolean;
+  aiEvidenceVerification?: boolean;
+  deterministicAnalysis?: boolean;
+  executionVerification?: boolean;
+  evidenceCategories?: EvidenceCategoryCoverage;
+  testSuiteState?: TestSuiteDetectionState;
+  testExecutionState?: TestExecutionState;
+  trustedCiEvidence?: boolean;
   diffPatternScan: boolean;
   impactGraphAnalysis: boolean;
   sufficientForApproval: boolean;
@@ -244,6 +280,7 @@ export interface ChangeSummary {
   evaluationCoverage?: EvaluationCoverage;
   aiUnderstanding?: AiChangeUnderstanding;
   evidenceCalibration?: EvidenceCalibrationMetrics;
+  scoreSummary?: ScoreSummary;
 }
 
 export interface PartialFailureRecord {

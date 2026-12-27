@@ -41,6 +41,12 @@ describe('PrReviewDashboardComponent', () => {
           impactedFilesCount: 1,
           impactedTestsCount: 1,
           prIntent: 'PR #42: Update config',
+          scoreSummary: {
+            isCompositeMeaningful: false,
+            evaluatedWeightRatio: 0.35,
+            cappedByMissingExecution: true,
+            explanation: 'Score is secondary (only 35% weighted dimensions evaluated; execution missing).',
+          },
           evidenceCalibration: {
             totalAiCandidates: 3,
             verifiedCount: 1,
@@ -130,6 +136,18 @@ describe('PrReviewDashboardComponent', () => {
           test: false,
           staticAnalysis: false,
           aiReasoning: false,
+          aiChangeSummary: false,
+          aiBehavioralReasoning: false,
+          aiEvidenceVerification: false,
+          deterministicAnalysis: true,
+          executionVerification: false,
+          evidenceCategories: {
+            static: true,
+            execution: false,
+            reasoning: false,
+          },
+          testSuiteState: 'no_test_suite_positively_identified' as const,
+          testExecutionState: 'not_attempted' as const,
           diffPatternScan: true,
           impactGraphAnalysis: true,
           sufficientForApproval: false,
@@ -261,6 +279,9 @@ describe('PrReviewDashboardComponent', () => {
     const text = el.textContent ?? '';
 
     expect(text).toContain('Critical Blocker Override Active');
+    expect(text).toContain('Primary Recommendation');
+    expect(text).toContain('AI Summary: Not Run');
+    expect(text).toContain('Behavioral AI: Not Run');
     expect(text).toContain('Recommendation Rationale:');
     expect(text).toContain('Review Walkthrough:');
     expect(text).toContain('Env override lookup');
@@ -280,6 +301,9 @@ describe('PrReviewDashboardComponent', () => {
     expect(text).toContain('Evidence Check: 1 verified, 1 downgraded, 1 rejected');
     expect(text).toContain('Evidence: verified');
     expect(text).toContain('Verification Insufficient for Auto-Approval');
+    expect(text).toContain('Tests: not attempted');
+    expect(text).toContain('Suite: no test suite positively identified');
+    expect(text).toContain('Score is secondary (only 35% weighted dimensions evaluated; execution missing).');
     expect(text).toContain('Updated config loader to read environment overrides.');
     expect(text).toContain('Missing env fallback could yield empty string.');
 

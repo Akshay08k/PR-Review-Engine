@@ -293,6 +293,10 @@ Implemented in **Milestone A3** (`context-slicer.ts`, `context-budget.ts`, `cont
 - Enclosing symbols and method/class/component bodies around modified lines.
 - Relevant callers and callees (and call-site snippets).
 - Related API, DTO, schema, and authorization contracts.
-- Matching tests discovered via symbol/reference relationships as well as naming.
+- Matching tests discovered via symbol/reference relationships as well as naming (with the explicit limitation that absence of matching test files in the context bundle does **not** prove the repository lacks a test suite).
 - Relevant `Context History` and `Feedback Learning` conventions.
 - Explicit context limitations, coverage gaps, and evidence provenance (`explicit` vs `inferred`, exact commit/file/line pointers).
+
+### Planned Context Correctness Hardening (`S2 — Ready / Not Started`)
+- **Explicit re-run freshness:** Support explicit context recomputation (`forceRecompute`) on review re-runs so stale cached context is never silently reused while preserving valid commit-scoped cache identity.
+- **Commit-pinned contract lookup:** Replace local working-tree `ripgrep` contract scanning with commit-pinned search at exact `headCommitSha` so uncommitted workspace edits cannot leak into commit-pinned PR reviews.

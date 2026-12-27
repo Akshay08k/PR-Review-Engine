@@ -22,9 +22,9 @@ Do not convert assumptions, suggestions, or proposed solutions into `Confirmed` 
 
 ---
 
-## 2. Under Implementation
+## 2. Under Implementation / Active Planning
 
-- *None yet.* Confirmed modules are ready for module-by-module implementation (see `docs/01_PROJECT_GOVERNANCE/PROGRESS.md`).
+- **Post-A6 Stabilization (`S1` — Decision Integrity, `Ready` / `Not Started`):** Resolving decision-integrity gaps identified in the `2026-12-27` audit (`docs/POST_A6_SYSTEM_PRODUCT_ACCEPTANCE_AUDIT.md`). (`Phase 0`–`11` and `A1`–`A6` implementation records remain tracked in `PROGRESS.md` and `PRODUCT_ALIGNMENT_ROADMAP.md`.)
 
 ---
 
@@ -90,8 +90,19 @@ These topics are intentionally postponed rather than resolved prematurely.
 
 ---
 
-## 4. Newly Identified (During Implementation)
+## 4. Newly Identified (During Implementation & `2026-12-27` Post-A6 Audit)
 
-Genuine architectural or technical questions discovered while building and testing modules should be recorded here.
+Genuine architectural, policy, and technical questions discovered during `A1`–`A6` and the `2026-12-27` audit (`docs/POST_A6_SYSTEM_PRODUCT_ACCEPTANCE_AUDIT.md`):
 
-- *None recorded yet.*
+### S1 Policy & Decision Integrity Questions (`Open — Must Inform S1/S6`)
+- **Repositories without a test suite vs. unavailable test infrastructure:** When a repository legitimately has no automated test suite (or test execution tooling is unavailable/unconfigured in the review environment), should approval (`approve` / `approve_with_comments`) remain strictly blocked (`needs_review`), or should an explicit repository/PR policy allow qualified human/automated overrides with clear unverified disclosures?
+- **Trustworthy CI-provided execution evidence:** Which external CI check payloads, signed webhooks, or check-run sources qualify as trustworthy execution evidence (`build`, `typecheck`, `lint`, `test`) rather than untrusted caller-supplied JSON flags?
+- **Approval requirements under static + AI reasoning without tests:** When strong static checks (`build`/`typecheck`/`lint`) and source-verified AI behavioral reasoning run cleanly without automated tests, what explicit gate distinguishes `needs_review` from `approve_with_comments`?
+- **Secondary numeric score behavior & cap calibration:** In S1 hardening, excluding `null` unexecuted dimensions can leave `change_risk` (`0.10` weight) dominating the unweighted average before the `<= 59` cap compresses differing unexecuted PRs toward `59` (mitigated via `ScoreSummary.isCompositeMeaningful` disclosures). Should unexecuted PRs suppress/hide the numeric score entirely instead of showing a capped fallback number, or recalibrate quality vs. verification scores once `S6` execution exists?
+- **Test-suite absence verification:** How should Repository Intelligence reliably establish `no_test_suite_confirmed` vs. `no_test_suite_positively_identified` (without guessing from partial PR context)?
+
+### S2–S6 & Architecture Questions (`Open / Deferred`)
+- **AI feedback rule-key granularity (`S2`):** How should `extractRuleKey` group AI findings (e.g., by pass + focus area + category) so reviewer rejections calibrate noisy patterns without suppressing unrelated AI reasoning repo-wide?
+- **External specification & `rich` context linkage (`S2`/`S5`):** What minimum work-item / acceptance-criteria input mechanism should unlock `contextQuality = 'rich'` and move `business_compliance` out of `not_evaluated`?
+- **Multi-run `pr_reviews` auditability & commit-pinned search (`S2`/`S6`):** Should `pr_reviews` keep historical runs per PR revision instead of overwriting on `pr_revision_id`, and how should contract search switch from local checkout `ripgrep` to commit-object lookup (`git grep <commitSha>`) for concurrent/remote GitHub App execution?
+- **Docker Roslyn packaging (`S6`):** Should the `.NET 8` runtime and `RoslynAnalyzer.dll` live in an optional analyzer image profile or inside the default worker container?
