@@ -1,5 +1,6 @@
 import { CommonModule } from '@angular/common';
-import { Component, OnInit, inject } from '@angular/core';
+import { Component, DestroyRef, OnInit, inject } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { forkJoin } from 'rxjs';
@@ -8,6 +9,7 @@ import {
   PullRequestWithLatestRevision,
   RepositoryRecord,
   RepositoryRevisionRecord,
+  ReviewJobRecord,
 } from '../../core/api.models';
 import { PrReviewApiService } from '../../core/pr-review-api.service';
 
@@ -21,12 +23,14 @@ import { PrReviewApiService } from '../../core/pr-review-api.service';
 export class RepositoryDashboardComponent implements OnInit {
   private readonly api = inject(PrReviewApiService);
   private readonly router = inject(Router);
+  private readonly destroyRef = inject(DestroyRef);
 
   repositories: RepositoryRecord[] = [];
   selectedRepo: RepositoryRecord | null = null;
   revisions: RepositoryRevisionRecord[] = [];
   pullRequests: PullRequestWithLatestRevision[] = [];
   reviewsByRevisionId = new Map<string, PersistedPrReviewRecord>();
+  activeJobsByRevisionId = new Map<string, ReviewJobRecord>();
 
   loadingRepos = false;
   loadingDetails = false;
@@ -178,36 +182,56 @@ export class RepositoryDashboardComponent implements OnInit {
       return;
     }
 
-    this.runningReviewRevisionId = prRevisionId;
-    this.errorMessage = null;
-    this.api.executeReview(prRevisionId).subscribe({
-      next: () => {
-        this.runningReviewRevisionId = null;
-        void this.router.navigate(['/reviews', prRevisionId]);
-      },
-      error: (err) => {
-        this.runningReviewRevisionId = null;
-        this.errorMessage =
-          err?.error?.message ?? 'Failed to execute PR review.';
-      },
-    });
+    this.triggerAsyncReview(prRevisionId);
   }
 
   reRunReview(prRevisionId: string): void {
+    this.triggerAsyncReview(prRevisionId);
+  }
+
+  private triggerAsyncReview(prRevisionId: string): void {
     this.runningReviewRevisionId = prRevisionId;
     this.errorMessage = null;
-    this.api.executeReview(prRevisionId).subscribe({
-      next: (review) => {
-        this.runningReviewRevisionId = null;
-        this.reviewsByRevisionId.set(prRevisionId, review);
-        void this.router.navigate(['/reviews', prRevisionId]);
-      },
-      error: (err) => {
-        this.runningReviewRevisionId = null;
-        this.errorMessage =
-          err?.error?.message ?? 'Failed to re-run PR review.';
-      },
-    });
+    this.api
+      .enqueueReview(prRevisionId)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (job) => {
+          this.activeJobsByRevisionId.set(prRevisionId, job);
+          this.api
+            .watchReviewJob(job.id)
+            .pipe(takeUntilDestroyed(this.destroyRef))
+            .subscribe({
+              next: (polledJob) => {
+                this.activeJobsByRevisionId.set(prRevisionId, polledJob);
+                if (polledJob.status === 'completed') {
+                  this.runningReviewRevisionId = null;
+                  void this.router.navigate(['/reviews', prRevisionId]);
+                } else if (polledJob.status === 'failed') {
+                  this.runningReviewRevisionId = null;
+                  this.errorMessage =
+                    polledJob.lastError?.userMessage ??
+                    polledJob.lastError?.message ??
+                    'Async PR review job failed.';
+                }
+              },
+              error: (err) => {
+                this.runningReviewRevisionId = null;
+                this.errorMessage =
+                  err?.error?.message ?? 'Failed to poll async review job.';
+              },
+            });
+        },
+        error: (err) => {
+          this.runningReviewRevisionId = null;
+          this.errorMessage =
+            err?.error?.message ?? 'Failed to enqueue async PR review.';
+        },
+      });
+  }
+
+  getActiveJob(prRevisionId?: string | null): ReviewJobRecord | undefined {
+    return prRevisionId ? this.activeJobsByRevisionId.get(prRevisionId) : undefined;
   }
 
   get latestRevision(): RepositoryRevisionRecord | null {

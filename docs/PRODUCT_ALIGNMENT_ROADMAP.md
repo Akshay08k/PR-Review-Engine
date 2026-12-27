@@ -9,7 +9,7 @@
 ## Current Tracking Summary
 
 - **Overall Current Track:** `Product-Alignment Track`
-- **Next Active Milestone:** `A6 — Reviewer Experience & Asynchronous Workflow` (`Ready`, `Not Started`)
+- **Next Active Milestone:** `A6 — Reviewer Experience & Asynchronous Workflow` (`Testing` — implemented and verified via Karma `3/3`, `ng build`, and live Docker async job execution; live Chrome UI inspection pending host browser connection)
 - **Completed Alignment Milestones:** `A1` (`Verified` `2026-12-25`), `A2` (`Verified` `2026-12-27`), `A3` (`Verified` `2026-12-27`), `A4` (`Verified` `2026-12-27`), `A5` (`Verified` `2026-12-27`)
 - **Reference Acceptance Benchmark:** `HRMS PR #1` (`9cf971834dd5850dcfc1c2fd5ea8a45097614bb2` — *"Made Resignation Dynamic"*)
 - **Last Updated:** `2026-12-27`
@@ -25,7 +25,7 @@
 | **A3** | High-Signal Context Assembly | A2 | `Verified` |
 | **A4** | Deep Behavioral Reasoning & Suggested Fixes | A2, A3 | `Verified` (`2026-12-27`) |
 | **A5** | Evidence Verification & Confidence Calibration | A4 | `Verified` (`2026-12-27`) |
-| **A6** | Reviewer Experience & Asynchronous Workflow | A1–A5 | `Ready` (`Not Started`) |
+| **A6** | Reviewer Experience & Asynchronous Workflow | A1–A5 | `Testing` (`Implemented` `2026-12-27`) |
 
 ---
 
@@ -242,4 +242,4 @@ Upgrade the Angular UI and review execution path so reviewers experience a respo
 - Angular Karma/Jasmine tests + live Docker end-to-end browser verification against `HRMS PR #1`.
 
 ### 8. Status
-`Not Started`
+`Testing` (`2026-12-27`) — Implemented async job triggers (`POST /reviews/enqueue/:prRevisionId` + `GET /reviews/jobs/:jobId` polling via `PrReviewApiService.watchReviewJob` in `RepositoryDashboardComponent` and `PrReviewDashboardComponent`), Recommendation Rationale summary, Semantic Change Summary & Review Walkthrough, separated Verified / Partially Verified / Unverified dimension sections, risk-explained impact exposure lanes, and rejected AI candidate auditability. Verified via Angular `ng build`, Karma `ChromeHeadless` (`3/3`), live Docker frontend serving (`main-YYA7PAQI.js`), and live Docker async `HRMS PR #1` job execution (`63788e22-952d-4f17-941b-5fadff074b2c`, `queued -> running -> completed`, `recommendation: needs_review`, `score: 81`). Live Chrome DevTools inspection is pending host remote debugging (`chrome://inspect/#remote-debugging`) or manual UI confirmation at `http://localhost:4200`.

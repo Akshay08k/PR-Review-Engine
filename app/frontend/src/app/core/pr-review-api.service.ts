@@ -1,6 +1,6 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
-import { Observable } from 'rxjs';
+import { Observable, switchMap, takeWhile, timer } from 'rxjs';
 import {
   FeedbackAction,
   PersistedPrReviewRecord,
@@ -8,6 +8,7 @@ import {
   RepositoryRecord,
   RepositoryRevisionRecord,
   ReviewFeedbackRecord,
+  ReviewJobRecord,
 } from './api.models';
 
 @Injectable({ providedIn: 'root' })
@@ -77,6 +78,29 @@ export class PrReviewApiService {
   ): Observable<PersistedPrReviewRecord[]> {
     return this.http.get<PersistedPrReviewRecord[]>(
       `${this.baseUrl}/reviews/repositories/${repoId}`,
+    );
+  }
+
+  enqueueReview(prRevisionId: string): Observable<ReviewJobRecord> {
+    return this.http.post<ReviewJobRecord>(
+      `${this.baseUrl}/reviews/enqueue/${prRevisionId}`,
+      {},
+    );
+  }
+
+  getReviewJob(jobId: string): Observable<ReviewJobRecord> {
+    return this.http.get<ReviewJobRecord>(
+      `${this.baseUrl}/reviews/jobs/${jobId}`,
+    );
+  }
+
+  watchReviewJob(jobId: string, intervalMs = 1500): Observable<ReviewJobRecord> {
+    return timer(0, intervalMs).pipe(
+      switchMap(() => this.getReviewJob(jobId)),
+      takeWhile(
+        (job) => job.status === 'queued' || job.status === 'running',
+        true,
+      ),
     );
   }
 

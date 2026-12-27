@@ -1,9 +1,11 @@
 import { CommonModule } from '@angular/common';
-import { Component, OnInit, inject } from '@angular/core';
+import { Component, DestroyRef, OnInit, inject } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { forkJoin } from 'rxjs';
 import {
+  DimensionAssessment,
   FeedbackAction,
   FindingClassification,
   FindingSeverity,
@@ -11,6 +13,7 @@ import {
   PersistedPrReviewRecord,
   ReviewFeedbackRecord,
   ReviewFinding,
+  ReviewJobRecord,
 } from '../../core/api.models';
 import { PrReviewApiService } from '../../core/pr-review-api.service';
 
@@ -24,14 +27,17 @@ import { PrReviewApiService } from '../../core/pr-review-api.service';
 export class PrReviewDashboardComponent implements OnInit {
   private readonly route = inject(ActivatedRoute);
   private readonly api = inject(PrReviewApiService);
+  private readonly destroyRef = inject(DestroyRef);
 
   prRevisionId = '';
   review: PersistedPrReviewRecord | null = null;
+  activeJob: ReviewJobRecord | null = null;
   feedbackByFindingId = new Map<string, ReviewFeedbackRecord>();
   draftCommentByFindingId = new Map<string, string>();
 
   loading = false;
   rerunning = false;
+  reviewMissing = false;
   savingFindingId: string | null = null;
   errorMessage: string | null = null;
 
@@ -50,6 +56,7 @@ export class PrReviewDashboardComponent implements OnInit {
   loadReview(): void {
     this.loading = true;
     this.errorMessage = null;
+    this.reviewMissing = false;
     forkJoin({
       review: this.api.getReview(this.prRevisionId),
       feedback: this.api.listFeedback(this.prRevisionId),
@@ -66,6 +73,10 @@ export class PrReviewDashboardComponent implements OnInit {
       },
       error: (err) => {
         this.loading = false;
+        if (err?.status === 404) {
+          this.reviewMissing = true;
+          return;
+        }
         this.errorMessage =
           err?.error?.message ?? 'Failed to load PR review.';
       },
@@ -76,17 +87,43 @@ export class PrReviewDashboardComponent implements OnInit {
     if (!this.prRevisionId) return;
     this.rerunning = true;
     this.errorMessage = null;
-    this.api.executeReview(this.prRevisionId).subscribe({
-      next: (review) => {
-        this.review = review;
-        this.rerunning = false;
-      },
-      error: (err) => {
-        this.rerunning = false;
-        this.errorMessage =
-          err?.error?.message ?? 'Failed to re-run PR review.';
-      },
-    });
+    this.api
+      .enqueueReview(this.prRevisionId)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (job) => {
+          this.activeJob = job;
+          this.api
+            .watchReviewJob(job.id)
+            .pipe(takeUntilDestroyed(this.destroyRef))
+            .subscribe({
+              next: (polledJob) => {
+                this.activeJob = polledJob;
+                if (polledJob.status === 'completed') {
+                  this.rerunning = false;
+                  this.reviewMissing = false;
+                  this.loadReview();
+                } else if (polledJob.status === 'failed') {
+                  this.rerunning = false;
+                  this.errorMessage =
+                    polledJob.lastError?.userMessage ??
+                    polledJob.lastError?.message ??
+                    'Async PR review job failed.';
+                }
+              },
+              error: (err) => {
+                this.rerunning = false;
+                this.errorMessage =
+                  err?.error?.message ?? 'Failed to poll async PR review job.';
+              },
+            });
+        },
+        error: (err) => {
+          this.rerunning = false;
+          this.errorMessage =
+            err?.error?.message ?? 'Failed to enqueue PR review job.';
+        },
+      });
   }
 
   submitFeedback(finding: ReviewFinding, action: FeedbackAction): void {
@@ -146,6 +183,77 @@ export class PrReviewDashboardComponent implements OnInit {
       this.review?.impactReport?.impactedItems.filter((i) => i.distance > 1) ??
       []
     );
+  }
+
+  get evaluatedDimensions(): DimensionAssessment[] {
+    return (
+      this.review?.dimensionAssessments.filter(
+        (d) => d.status === 'evaluated',
+      ) ?? []
+    );
+  }
+
+  get partiallyEvaluatedDimensions(): DimensionAssessment[] {
+    return (
+      this.review?.dimensionAssessments.filter(
+        (d) => d.status === 'partially_evaluated',
+      ) ?? []
+    );
+  }
+
+  get notEvaluatedDimensions(): DimensionAssessment[] {
+    return (
+      this.review?.dimensionAssessments.filter(
+        (d) => d.status === 'not_evaluated',
+      ) ?? []
+    );
+  }
+
+  get recommendationRationale(): string {
+    const rev = this.review;
+    if (!rev) return '';
+    const cov = rev.evaluationCoverage ?? rev.changeSummary.evaluationCoverage;
+    const cal = rev.evidenceCalibration ?? rev.changeSummary.evidenceCalibration;
+    const highConfirmed = rev.findings.filter(
+      (f) => f.classification === 'confirmed_finding' && f.severity === 'high',
+    ).length;
+    const criticalConcerns = rev.findings.filter(
+      (f) => f.classification === 'potential_concern' && f.severity === 'critical',
+    ).length;
+
+    const parts: string[] = [];
+    if (rev.blockerOverrideApplied) {
+      parts.push(
+        `Changes requested because ${rev.blockers.length} critical confirmed blocker(s) were verified and override the ${rev.score}/100 aggregate score.`,
+      );
+    } else if (highConfirmed > 0) {
+      parts.push(
+        `Changes requested because ${highConfirmed} confirmed high-severity finding(s) require resolution before merge.`,
+      );
+    } else if (criticalConcerns > 0) {
+      parts.push(
+        `Human review required because ${criticalConcerns} critical potential concern(s) need confirmation.`,
+      );
+    } else if (cov && !cov.sufficientForApproval) {
+      parts.push(
+        `Approval is withheld (needs_review) because required verification checks did not run (${cov.missingVerificationAreas.join(', ') || 'insufficient coverage'}).`,
+      );
+    } else if (rev.recommendation === 'needs_review') {
+      parts.push(
+        `Human review recommended based on ${rev.score}/100 score and identified concerns.`,
+      );
+    } else {
+      parts.push(
+        `Score is ${rev.score}/100 with sufficient verification coverage and ${rev.findings.filter((f) => f.classification !== 'not_verifiable').length} actionable remark(s).`,
+      );
+    }
+
+    if (cal && cal.totalAiCandidates > 0) {
+      parts.push(
+        `Evidence verifier checked ${cal.totalAiCandidates} AI candidate(s): ${cal.verifiedCount} source-verified, ${cal.downgradedCount} downgraded, ${cal.rejectedCount} rejected.`,
+      );
+    }
+    return parts.join(' ');
   }
 
   formatLabel(value: string): string {

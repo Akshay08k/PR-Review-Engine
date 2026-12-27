@@ -7,9 +7,21 @@
       [disabled]="rerunning || loading"
       (click)="rerunReview()"
     >
-      {{ rerunning ? 'Re-running...' : 'Re-run Review' }}
+      {{ rerunning ? 'Running Async Job...' : 'Re-run Review' }}
     </button>
   </div>
+
+  @if (activeJob; as job) {
+    <div class="alert alert-info">
+      <div>
+        <strong>Async Review Job ({{ job.id.slice(0, 8) }}):</strong>
+        <span>
+          Status <span class="mono">{{ job.status }}</span> · attempt {{ job.attempts }}/{{ job.maxAttempts }}
+        </span>
+      </div>
+      <span class="badge badge-outline">{{ job.status }}</span>
+    </div>
+  }
 
   @if (errorMessage) {
     <div class="alert alert-danger">{{ errorMessage }}</div>
@@ -17,6 +29,14 @@
 
   @if (loading) {
     <div class="card"><p class="muted">Loading PR review...</p></div>
+  } @else if (reviewMissing && !review) {
+    <div class="card">
+      <h2>No Persisted Review Yet</h2>
+      <p class="muted">No review report exists yet for this PR revision. Queue an asynchronous worker review to analyze it cleanly without blocking.</p>
+      <button type="button" class="btn btn-primary" [disabled]="rerunning" (click)="rerunReview()">
+        {{ rerunning ? 'Queueing Async Review...' : 'Queue Async Review' }}
+      </button>
+    </div>
   } @else if (review) {
     <header class="card review-header">
       <div>
@@ -54,6 +74,12 @@
       </div>
     </header>
 
+    @if (recommendationRationale) {
+      <div class="rationale-box">
+        <strong>Recommendation Rationale:</strong> {{ recommendationRationale }}
+      </div>
+    }
+
     @if (review.blockerOverrideApplied) {
       <div class="alert alert-danger blocker-banner">
         <strong>Critical Blocker Override Active:</strong>
@@ -63,15 +89,29 @@
       </div>
     }
 
-    @if (review.limitations.length > 0 || review.partialFailures.length > 0) {
+    @if (review.limitations.length > 0 || review.partialFailures.length > 0 || (review.evidenceCalibration?.rejectedCandidates?.length ?? review.changeSummary.evidenceCalibration?.rejectedCandidates?.length ?? 0) > 0) {
       <div class="card limitations-card">
-        <h3>Context Limitations &amp; Partial Failures</h3>
+        <h3>Review Limitations, Rejected Claims &amp; Partial Failures</h3>
         @if (review.limitations.length > 0) {
           <ul>
             @for (lim of review.limitations; track lim) {
               <li>{{ lim }}</li>
             }
           </ul>
+        }
+        @if ((review.evidenceCalibration ?? review.changeSummary.evidenceCalibration); as cal) {
+          @if (cal.rejectedCandidates.length > 0) {
+            <div style="margin-top: 0.6rem;">
+              <strong>Filtered / Rejected AI Candidates ({{ cal.rejectedCandidates.length }}):</strong>
+              <ul>
+                @for (rej of cal.rejectedCandidates; track rej.title) {
+                  <li>
+                    <strong>{{ rej.title }}</strong>@if (rej.filePath) { (<span class="mono">{{ rej.filePath }}</span>)} — {{ rej.reason }}
+                  </li>
+                }
+              </ul>
+            </div>
+          }
         }
         @for (pf of review.partialFailures; track pf.occurredAt) {
           <div class="partial-item">
@@ -83,17 +123,29 @@
 
     <div class="summary-and-dimensions">
       <div class="card">
-        <h2>Change Summary</h2>
+        <h2>Semantic Change Summary &amp; Walkthrough</h2>
         @if (review.changeSummary.aiUnderstanding; as aiSummary) {
           <div class="intent-box">
             <div>
-              <strong>AI Technical Summary:</strong> {{ aiSummary.technicalSummary }}
+              <strong>Technical Summary:</strong> {{ aiSummary.technicalSummary }}
             </div>
             <div>
               <strong>Inferred Intent:</strong> {{ aiSummary.inferredIntent }}
               <span class="badge badge-outline">{{ formatLabel(aiSummary.intentAlignment) }}</span>
             </div>
             <p class="muted">{{ aiSummary.intentAlignmentRationale }}</p>
+            @if (aiSummary.importantChanges.length > 0) {
+              <div>
+                <strong>Review Walkthrough:</strong>
+                <ol class="walkthrough-list">
+                  @for (chg of aiSummary.importantChanges; track chg.title) {
+                    <li>
+                      <span class="mono">{{ chg.filePath }}</span> — <strong>{{ chg.title }}:</strong> {{ chg.summary }}
+                    </li>
+                  }
+                </ol>
+              </div>
+            }
             @if (aiSummary.modifiedContracts.length > 0) {
               <div>
                 <strong>Modified Contracts:</strong>
@@ -184,29 +236,54 @@
             }
           </div>
         }
-        <div class="dimensions-grid">
-          @for (dim of review.dimensionAssessments; track dim.dimension) {
-            <div
-              class="dim-item"
-              [class.dim-partial]="dim.status === 'partially_evaluated'"
-              [class.dim-unevaluated]="dim.status === 'not_evaluated'"
-            >
-              <div class="dim-top">
-                <strong>{{ formatLabel(dim.dimension) }}</strong>
-                @if (dim.status === 'evaluated' && dim.score !== null) {
-                  <span class="badge badge-success">Evaluated · {{ dim.score }}/100</span>
-                } @else if (dim.status === 'partially_evaluated') {
+        @if (evaluatedDimensions.length > 0) {
+          <h3 class="dim-group-heading">Verified Dimensions ({{ evaluatedDimensions.length }})</h3>
+          <div class="dimensions-grid">
+            @for (dim of evaluatedDimensions; track dim.dimension) {
+              <div class="dim-item">
+                <div class="dim-top">
+                  <strong>{{ formatLabel(dim.dimension) }}</strong>
+                  @if (dim.score !== null) {
+                    <span class="badge badge-success">Evaluated · {{ dim.score }}/100</span>
+                  }
+                </div>
+                <p class="dim-rationale">{{ dim.rationale }}</p>
+              </div>
+            }
+          </div>
+        }
+
+        @if (partiallyEvaluatedDimensions.length > 0) {
+          <h3 class="dim-group-heading">Partially Verified Dimensions ({{ partiallyEvaluatedDimensions.length }})</h3>
+          <div class="dimensions-grid">
+            @for (dim of partiallyEvaluatedDimensions; track dim.dimension) {
+              <div class="dim-item dim-partial">
+                <div class="dim-top">
+                  <strong>{{ formatLabel(dim.dimension) }}</strong>
                   <span class="badge badge-warn">
                     Partially Evaluated@if (dim.score !== null) { · {{ dim.score }}/100}
                   </span>
-                } @else {
-                  <span class="badge badge-outline">Not Evaluated</span>
-                }
+                </div>
+                <p class="dim-rationale">{{ dim.rationale }}</p>
               </div>
-              <p class="dim-rationale">{{ dim.rationale }}</p>
-            </div>
-          }
-        </div>
+            }
+          </div>
+        }
+
+        @if (notEvaluatedDimensions.length > 0) {
+          <h3 class="dim-group-heading">Unverified Dimensions ({{ notEvaluatedDimensions.length }})</h3>
+          <div class="dimensions-grid">
+            @for (dim of notEvaluatedDimensions; track dim.dimension) {
+              <div class="dim-item dim-unevaluated">
+                <div class="dim-top">
+                  <strong>{{ formatLabel(dim.dimension) }}</strong>
+                  <span class="badge badge-outline">Not Evaluated</span>
+                </div>
+                <p class="dim-rationale">{{ dim.rationale }}</p>
+              </div>
+            }
+          </div>
+        }
       </div>
     </div>
 
@@ -366,7 +443,15 @@
     @if (review.impactReport; as impact) {
       <div class="card">
         <div class="findings-header">
-          <h2>Impact Visualization</h2>
+          <div>
+            <h2>Behavioral Risk &amp; Impact Exposure</h2>
+            <p class="muted" style="margin: 0.25rem 0 0;">
+              Shows why callers, contracts, and tests may experience behavioral regressions from modified symbols
+              @if (impact.changedSymbols.length > 0) {
+                (<span class="mono">{{ impact.changedSymbols.slice(0, 6).join(', ') }}@if (impact.changedSymbols.length > 6) { +{{ impact.changedSymbols.length - 6 }} more}</span>)
+              }.
+            </p>
+          </div>
           <div class="chip-group">
             @for (comp of impact.affectedComponents; track comp) {
               <span class="chip">{{ comp }}</span>
@@ -376,9 +461,9 @@
 
         <div class="impact-lanes">
           <div class="impact-lane">
-            <h3>Distance 1 — Direct Callers &amp; Dependents ({{ directImpactedItems.length }})</h3>
+            <h3>Direct Callers &amp; Contracts — Review First ({{ directImpactedItems.length }})</h3>
             @if (directImpactedItems.length === 0) {
-              <p class="muted">No direct dependents discovered.</p>
+              <p class="muted">No direct callers or contract consumers discovered.</p>
             } @else {
               @for (item of directImpactedItems; track item.filePath) {
                 <div class="impact-node">
@@ -390,17 +475,24 @@
                       [class.badge-warn]="item.impactLevel === 'medium'"
                       [class.badge-neutral]="item.impactLevel === 'low'"
                     >
-                      {{ item.impactLevel }} ({{ item.impactScore }})
+                      {{ item.impactLevel }} risk · {{ item.component }}
                     </span>
                   </div>
                   <p class="muted">{{ item.explanation }}</p>
+                  @if (item.evidence.length > 0) {
+                    <ul class="evidence-pills">
+                      @for (ev of item.evidence.slice(0, 2); track $index) {
+                        <li>{{ formatLabel(ev.relationship) }} (<span class="mono">{{ ev.symbolOrSource }}</span>) at L{{ ev.line }}</li>
+                      }
+                    </ul>
+                  }
                 </div>
               }
             }
           </div>
 
           <div class="impact-lane">
-            <h3>Distance 2+ — Transitive Impact ({{ transitiveImpactedItems.length }})</h3>
+            <h3>Transitive Dependents — Propagated Risk ({{ transitiveImpactedItems.length }})</h3>
             @if (transitiveImpactedItems.length === 0) {
               <p class="muted">No transitive dependents discovered within depth {{ impact.maxDepth }}.</p>
             } @else {
@@ -409,7 +501,7 @@
                   <div class="impact-node-top">
                     <span class="mono"><strong>{{ item.filePath }}</strong></span>
                     <span class="badge badge-outline">
-                      depth {{ item.distance }} · {{ item.impactLevel }} ({{ item.impactScore }})
+                      {{ item.impactLevel }} risk · hop {{ item.distance }} · {{ item.component }}
                     </span>
                   </div>
                   <p class="muted">{{ item.explanation }}</p>
@@ -419,9 +511,9 @@
           </div>
 
           <div class="impact-lane">
-            <h3>Impacted Tests ({{ impact.impactedTests.length }})</h3>
+            <h3>Impacted Tests — Regression Verification ({{ impact.impactedTests.length }})</h3>
             @if (impact.impactedTests.length === 0) {
-              <p class="muted">No affected test files identified.</p>
+              <p class="muted">No matching test files discovered for automated regression checks.</p>
             } @else {
               @for (testItem of impact.impactedTests; track testItem.filePath) {
                 <div class="impact-node">

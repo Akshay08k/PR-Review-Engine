@@ -195,10 +195,50 @@ describe('PrReviewDashboardComponent', () => {
       }),
     listFeedback: () => of([]),
     submitFeedback: submitSpy,
+    enqueueReview: jasmine.createSpy('enqueueReview').and.returnValue(
+      of({
+        id: 'job-rev-1',
+        prRevisionId: 'pr-rev-1',
+        repositoryId: 'repo-1',
+        headCommitSha: '1234567890abcdef',
+        status: 'queued',
+        attempts: 0,
+        maxAttempts: 3,
+        availableAt: '2026-12-20T00:00:00Z',
+        lockedAt: null,
+        lockedBy: null,
+        payload: {},
+        lastError: null,
+        createdAt: '2026-12-20T00:00:00Z',
+        updatedAt: '2026-12-20T00:00:00Z',
+        completedAt: null,
+      }),
+    ),
+    watchReviewJob: jasmine.createSpy('watchReviewJob').and.returnValue(
+      of({
+        id: 'job-rev-1',
+        prRevisionId: 'pr-rev-1',
+        repositoryId: 'repo-1',
+        headCommitSha: '1234567890abcdef',
+        status: 'completed',
+        attempts: 1,
+        maxAttempts: 3,
+        availableAt: '2026-12-20T00:00:00Z',
+        lockedAt: null,
+        lockedBy: null,
+        payload: {},
+        lastError: null,
+        createdAt: '2026-12-20T00:00:00Z',
+        updatedAt: '2026-12-20T00:00:02Z',
+        completedAt: '2026-12-20T00:00:02Z',
+      }),
+    ),
   };
 
   beforeEach(async () => {
     submitSpy.calls.reset();
+    mockApi.enqueueReview.calls.reset();
+    mockApi.watchReviewJob.calls.reset();
     await TestBed.configureTestingModule({
       imports: [PrReviewDashboardComponent],
       providers: [
@@ -221,6 +261,14 @@ describe('PrReviewDashboardComponent', () => {
     const text = el.textContent ?? '';
 
     expect(text).toContain('Critical Blocker Override Active');
+    expect(text).toContain('Recommendation Rationale:');
+    expect(text).toContain('Review Walkthrough:');
+    expect(text).toContain('Env override lookup');
+    expect(text).toContain('Verified Dimensions (1)');
+    expect(text).toContain('Partially Verified Dimensions (1)');
+    expect(text).toContain('Unverified Dimensions (1)');
+    expect(text).toContain('Hallucinated line bug');
+    expect(text).toContain('Direct Callers & Contracts — Review First');
     expect(text).toContain('Hardcoded secret');
     expect(text).toContain('Move API key to secret manager');
     expect(text).toContain('Has the leaked credential been rotated?');
@@ -234,6 +282,12 @@ describe('PrReviewDashboardComponent', () => {
     expect(text).toContain('Verification Insufficient for Auto-Approval');
     expect(text).toContain('Updated config loader to read environment overrides.');
     expect(text).toContain('Missing env fallback could yield empty string.');
+
+    const rerunBtn = el.querySelector('.top-bar .btn-secondary') as HTMLButtonElement;
+    rerunBtn.click();
+    fixture.detectChanges();
+    expect(mockApi.enqueueReview).toHaveBeenCalledWith('pr-rev-1');
+    expect(mockApi.watchReviewJob).toHaveBeenCalledWith('job-rev-1');
 
     const acceptBtn = el.querySelector('.feedback-buttons .btn-success') as HTMLButtonElement;
     acceptBtn.click();

@@ -7,8 +7,8 @@
 **Stage:** Product-Alignment Implementation (`Build → Observe → Evaluate → Refine → Integrate`)  
 **Historical Implementation Baseline:** `Phase 0`–`Phase 11` are `Verified` (`docs/DEVELOPMENT_ROADMAP.md`; notably `Phase 1` Repository Intelligence Foundation and `Phase 2` Code Understanding are `Verified`, through `Phase 11` Security & Reliability; `Phase 12` is `Ready`). The application has a functioning end-to-end persistence, Git diff, syntax-indexing, workflow, and UI baseline.  
 **Product Reality Review (`2026-12-25`):** Audit documented in `docs/PRODUCT_REALITY_REVIEW.md` identified major intelligence, AI change-understanding, high-signal context, evidence-verification, and scoring-honesty gaps.  
-**Active Track (`docs/PRODUCT_ALIGNMENT_ROADMAP.md`):** `Product-Alignment Track` (`A1`, `A2`, `A3`, `A4`, `A5` are `Verified`)  
-**Next Active Milestone:** `A6 — Reviewer Experience & Asynchronous Workflow` (`Ready` — implementation `Not Started`)  
+**Active Track (`docs/PRODUCT_ALIGNMENT_ROADMAP.md`):** `Product-Alignment Track` (`A1`–`A5` are `Verified`; `A6` is `Testing` / implemented)  
+**Next Active Milestone:** `A6 — Reviewer Experience & Asynchronous Workflow` (`Testing` — live browser E2E inspection remaining)  
 **Last updated:** 2026-12-27
 
 ---
@@ -47,7 +47,7 @@
 - **Historical foundational status (Phases 0–11):** Application code (`app/backend/`, `app/frontend/`), migrations (`001`–`009`), and tests (`21/21` Jest suites, Angular Karma/Jasmine `3/3`) are verified as technical baseline.
 - **Product-Alignment Track (`docs/PRODUCT_ALIGNMENT_ROADMAP.md`):**
   - **Completed:** `A1` (`Verified`), `A2` (`Verified`), `A3 — High-Signal Context Assembly` (`Verified`), `A4 — Deep Behavioral Reasoning & Suggested Fixes` (`Verified`), `A5 — Evidence Verification & Confidence Calibration` (`Verified`)
-  - **Next active milestone:** `A6 — Reviewer Experience & Asynchronous Workflow` (`Ready`; `Not Started`)
+  - **In Testing:** `A6 — Reviewer Experience & Asynchronous Workflow` (implemented across Angular services, dashboards, and styles; verified via Karma `3/3`, `ng build`, and live Docker async job execution; live Chrome DevTools inspection pending host remote debugging)
   - **Deferred infrastructure/scale phases:** `Phase 12 — Performance and Scalability` (`Ready` in `docs/DEVELOPMENT_ROADMAP.md`), `Phase 13 — Release and Deployment` (`Not Started`)
 - **Audited baseline limitations (`docs/PRODUCT_REALITY_REVIEW.md`):**
   - Foundational modules work technically, but AI is disabled by default (`AI_PROVIDER=none`), change understanding/suggested fixes are missing, `100/100` defaults inflate unverified dimensions (`HRMS PR #1` scored `91/100 Approve With Comments` with zero tests/AI), AI findings lack line/snippet verification, and dependency proximity is conflated with behavioral impact.
@@ -93,6 +93,12 @@
 ---
 
 ## Update log
+
+### 2026-12-27 — Milestone A6 Implemented (`Testing` — Asynchronous UI & Decision Experience)
+
+- **Discussed / Worked on:** Implemented Milestone `A6` across the Angular frontend (`api.models.ts`, `pr-review-api.service.ts`, `styles.scss`, `repository-dashboard.component.{ts,html,spec.ts}`, `pr-review-dashboard.component.{ts,html,spec.ts}`).
+- **Implemented:** Non-blocking async review execution (`POST /reviews/enqueue/:prRevisionId` + `watchReviewJob` polling `GET /reviews/jobs/:jobId`) across `Run Review`, `Re-run`, and `Re-run Review` triggers with live job status indicators; `Recommendation Rationale` banner; `Semantic Change Summary & Walkthrough` (`Review Walkthrough` + `Modified Contracts` + `Risk Hypotheses`); separated `Verified`, `Partially Verified`, and `Unverified` dimension sections; risk-explained `Behavioral Risk & Impact Exposure` lanes; and rejected AI candidate auditability in limitations.
+- **Verified / Remaining:** Angular production `ng build`, Karma `ChromeHeadless` (`3/3`), live Docker frontend serving (`main-YYA7PAQI.js`), and live Docker async worker execution on `HRMS PR #1` (`jobId: 63788e22-952d-4f17-941b-5fadff074b2c`, `queued -> running -> completed`, `recommendation: needs_review`, `score: 81`, `6` findings, `aiUsed: true`) all passed. Live Chrome DevTools verification could not attach (`DevToolsActivePort` missing / Chrome remote debugging disabled on host) and remains pending user or browser inspection at `http://localhost:4200`.
 
 ### 2026-12-27 — Milestone A5 Verified (`Evidence Verification & Confidence Calibration`)
 

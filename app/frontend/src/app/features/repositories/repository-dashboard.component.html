@@ -234,6 +234,15 @@
 
                   @if (item.latestRevision; as rev) {
                     <div class="pr-actions">
+                      @if (getActiveJob(rev.id); as activeJob) {
+                        @if (activeJob.status === 'queued' || activeJob.status === 'running') {
+                          <span class="badge badge-warn">
+                            Job {{ activeJob.status }} (attempt {{ activeJob.attempts }}/{{ activeJob.maxAttempts }})
+                          </span>
+                        } @else if (activeJob.status === 'failed') {
+                          <span class="badge badge-danger">Job failed</span>
+                        }
+                      }
                       @if (getReview(rev.id); as review) {
                         <span
                           class="badge"
@@ -256,7 +265,7 @@
                           [disabled]="runningReviewRevisionId === rev.id"
                           (click)="reRunReview(rev.id)"
                         >
-                          Re-run
+                          {{ runningReviewRevisionId === rev.id ? 'Running Async...' : 'Re-run' }}
                         </button>
                       } @else {
                         <button
@@ -265,7 +274,7 @@
                           [disabled]="runningReviewRevisionId === rev.id"
                           (click)="runOrOpenReview(rev.id)"
                         >
-                          {{ runningReviewRevisionId === rev.id ? 'Running...' : 'Run Review' }}
+                          {{ runningReviewRevisionId === rev.id ? 'Running Async...' : 'Run Review' }}
                         </button>
                       }
                     </div>
