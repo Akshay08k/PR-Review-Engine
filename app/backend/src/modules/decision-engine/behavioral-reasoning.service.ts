@@ -12,9 +12,44 @@ import { ImpactAnalysisReport } from '../impact-analysis/impact-analysis.types';
 import {
   AiChangeUnderstanding,
   DecisionPartialFailure,
+  FindingConfidence,
   ReasoningFocusArea,
   ReviewFinding,
+  RiskHypothesisResolutionState,
 } from './decision-engine.types';
+
+const aiHypothesisResolutionSchema = z.object({
+  hypothesisId: z.string().min(1),
+  state: z.enum([
+    'confirmed',
+    'rejected_with_evidence',
+    'uncertain',
+    'not_evaluated',
+  ]),
+  confidence: z.enum(['high', 'medium', 'low']).default('medium'),
+  filePath: z
+    .string()
+    .nullable()
+    .optional()
+    .transform((v) => v?.trim() || undefined),
+  startLine: z.number().int().positive().nullable().optional(),
+  symbolName: z
+    .string()
+    .nullable()
+    .optional()
+    .transform((v) => v?.trim() || undefined),
+  snippet: z
+    .string()
+    .nullable()
+    .optional()
+    .transform((v) => v?.trim() || undefined),
+  explanation: z.string().min(1),
+  verificationQuestion: z
+    .string()
+    .nullable()
+    .optional()
+    .transform((v) => v?.trim() || undefined),
+});
 
 const aiBehavioralFindingsSchema = z.object({
   findings: z
@@ -39,6 +74,7 @@ const aiBehavioralFindingsSchema = z.object({
         ]),
         severity: z.enum(['critical', 'high', 'medium', 'low', 'info']),
         confidence: z.enum(['high', 'medium', 'low']),
+        hypothesisIds: z.array(z.string().min(1)).optional().default([]),
         title: z.string().min(1),
         description: z.string().min(1),
         whyItMatters: z.string().min(1),
@@ -68,10 +104,28 @@ const aiBehavioralFindingsSchema = z.object({
       }),
     )
     .default([]),
+  hypothesisResolutions: z
+    .array(aiHypothesisResolutionSchema)
+    .optional()
+    .default([]),
 });
+
+export interface RawAiHypothesisResolution {
+  hypothesisId: string;
+  passName: string;
+  state: RiskHypothesisResolutionState;
+  confidence: FindingConfidence;
+  filePath?: string;
+  startLine?: number;
+  symbolName?: string;
+  snippet?: string;
+  explanation: string;
+  verificationQuestion?: string;
+}
 
 export interface BehavioralReasoningResult {
   aiFindings: ReviewFinding[];
+  rawHypothesisResolutions?: RawAiHypothesisResolution[];
   aiUsed: boolean;
   aiFailures: DecisionPartialFailure[];
   aiLimitations: string[];
@@ -115,6 +169,7 @@ export class BehavioralReasoningService {
 
     const windows = partitionBundleByBatches(bundle, 6);
     const collectedFindings: ReviewFinding[] = [];
+    const rawHypothesisResolutions: RawAiHypothesisResolution[] = [];
     const aiFailures: DecisionPartialFailure[] = [];
     const aiLimitations: string[] = [];
     let anySucceeded = false;
@@ -131,11 +186,15 @@ export class BehavioralReasoningService {
         understanding,
         impactReport,
         feedbackNotes,
+        priorFindings: collectedFindings,
+        priorResolutions: rawHypothesisResolutions,
         systemPrompt: [
           'You are a principal software reviewer performing deep behavioral, security, and data-integrity analysis on PR diffs and changed symbols.',
           'Specifically investigate: (1) authorization/role attributes and permission expansions (including exact role string casing), (2) data-access/ORM queries (eager loading, tracking, ordering + FirstOrDefault selecting newest/multiple rows, unbounded lists), (3) null-handling, error paths, and edge cases.',
+          'When Change Understanding supplies numbered Risk Hypotheses (RH-1, RH-2...), explicitly resolve every applicable hypothesis in "hypothesisResolutions" using state "confirmed"|"rejected_with_evidence"|"uncertain"|"not_evaluated", separate reasoning confidence from defect severity, and link findings via "hypothesisIds".',
+          'Route dimensions consistently: security_authorization -> technical_correctness, data_integrity/logic_edge_cases -> logic_behavior, code style/hygiene -> code_quality (reserve change_risk for cross-file blast-radius regressions).',
           'Provide concrete suggestedFix instructions and a verificationQuestion whenever runtime config, auth claims, or external specs create uncertainty.',
-          'Return strict JSON: { "findings": [{ "focusArea": "logic_edge_cases"|"security_authorization"|"data_integrity", "dimension": "technical_correctness"|"logic_behavior"|"code_quality"|"test_confidence"|"business_compliance"|"change_risk", "severity": "critical"|"high"|"medium"|"low"|"info", "confidence": "high"|"medium"|"low", "title": string, "description": string, "whyItMatters": string, "suggestedFix": string, "verificationQuestion": string, "filePath": string, "startLine": number, "snippet": string (exact verbatim line or expression from filePath), "symbolName": string (exact method/class/function identifier if applicable), "explanation": string }] }.',
+          'Return strict JSON: { "findings": [{ "focusArea": "logic_edge_cases"|"security_authorization"|"data_integrity", "dimension": "technical_correctness"|"logic_behavior"|"code_quality"|"test_confidence"|"business_compliance"|"change_risk", "severity": "critical"|"high"|"medium"|"low"|"info", "confidence": "high"|"medium"|"low", "hypothesisIds": string[], "title": string, "description": string, "whyItMatters": string, "suggestedFix": string, "verificationQuestion": string, "filePath": string, "startLine": number, "snippet": string (exact verbatim line or expression from filePath), "symbolName": string (exact method/class/function identifier if applicable), "explanation": string }], "hypothesisResolutions": [{ "hypothesisId": string, "state": "confirmed"|"rejected_with_evidence"|"uncertain"|"not_evaluated", "confidence": "high"|"medium"|"low", "filePath": string|null, "startLine": number|null, "symbolName": string|null, "snippet": string|null, "explanation": string, "verificationQuestion": string|null }] }.',
           'Only use severity "critical" with confidence "high" for indisputable, directly observable security vulnerabilities, auth bypasses, data-loss bugs, or crashing errors with exact verbatim snippet.',
           'Only cite filePaths present in the supplied context. Distinguish potential concerns when external state is unknown; do not fabricate build/test results.',
         ].join(' '),
@@ -145,6 +204,7 @@ export class BehavioralReasoningService {
       if (implRes.succeeded) {
         anySucceeded = true;
         collectedFindings.push(...implRes.findings);
+        rawHypothesisResolutions.push(...implRes.hypothesisResolutions);
       } else if (implRes.failure) {
         aiFailures.push(implRes.failure);
         if (implRes.limitation) {
@@ -177,11 +237,15 @@ export class BehavioralReasoningService {
           understanding,
           impactReport,
           feedbackNotes,
+          priorFindings: collectedFindings,
+          priorResolutions: rawHypothesisResolutions,
           systemPrompt: [
             'You are a principal integration & reliability reviewer evaluating cross-file caller compatibility, DTO/API contract alignment, behavioral regression risk across impacted dependents, and missing test coverage.',
             'Investigate how modified endpoints, DTOs, mappers, or shared UI components affect callers, contracts, and impacted files, and name concrete test scenarios missing for changed runtime branches.',
+            'Resolve applicable numbered Risk Hypotheses (RH-1, RH-2...) in "hypothesisResolutions" (state "confirmed"|"rejected_with_evidence"|"uncertain"|"not_evaluated") and link relevant findings via "hypothesisIds".',
+            'Route dimensions consistently: test_confidence -> test_confidence, security/auth -> technical_correctness, data/logic compatibility -> logic_behavior, and reserve change_risk for cross-module structural impact.',
             'Provide concrete suggestedFix recommendations and a verificationQuestion where consumer assumptions cannot be verified from source alone.',
-            'Return strict JSON: { "findings": [{ "focusArea": "caller_contract_compatibility"|"test_confidence"|"logic_edge_cases", "dimension": "change_risk"|"test_confidence"|"technical_correctness"|"logic_behavior"|"code_quality", "severity": "critical"|"high"|"medium"|"low"|"info", "confidence": "high"|"medium"|"low", "title": string, "description": string, "whyItMatters": string, "suggestedFix": string, "verificationQuestion": string, "filePath": string, "startLine": number, "snippet": string (exact verbatim code from filePath), "symbolName": string, "explanation": string }] }.',
+            'Return strict JSON: { "findings": [{ "focusArea": "caller_contract_compatibility"|"test_confidence"|"logic_edge_cases", "dimension": "change_risk"|"test_confidence"|"technical_correctness"|"logic_behavior"|"code_quality", "severity": "critical"|"high"|"medium"|"low"|"info", "confidence": "high"|"medium"|"low", "hypothesisIds": string[], "title": string, "description": string, "whyItMatters": string, "suggestedFix": string, "verificationQuestion": string, "filePath": string, "startLine": number, "snippet": string (exact verbatim code from filePath), "symbolName": string, "explanation": string }], "hypothesisResolutions": [{ "hypothesisId": string, "state": "confirmed"|"rejected_with_evidence"|"uncertain"|"not_evaluated", "confidence": "high"|"medium"|"low", "filePath": string|null, "startLine": number|null, "symbolName": string|null, "snippet": string|null, "explanation": string, "verificationQuestion": string|null }] }.',
             'Only cite filePaths present in the supplied context or impact report. Do not invent build/test results.',
           ].join(' '),
           includeKinds: [
@@ -196,6 +260,7 @@ export class BehavioralReasoningService {
         if (compatRes.succeeded) {
           anySucceeded = true;
           collectedFindings.push(...compatRes.findings);
+          rawHypothesisResolutions.push(...compatRes.hypothesisResolutions);
         } else if (compatRes.failure) {
           aiFailures.push(compatRes.failure);
           if (compatRes.limitation) {
@@ -210,6 +275,7 @@ export class BehavioralReasoningService {
 
     return {
       aiFindings: collectedFindings,
+      rawHypothesisResolutions,
       aiUsed: anySucceeded,
       aiFailures,
       aiLimitations: Array.from(new Set(aiLimitations)),
@@ -226,11 +292,14 @@ export class BehavioralReasoningService {
     understanding?: AiChangeUnderstanding;
     impactReport?: ImpactAnalysisReport;
     feedbackNotes: string[];
+    priorFindings: ReviewFinding[];
+    priorResolutions: RawAiHypothesisResolution[];
     systemPrompt: string;
     includeKinds: string[];
   }): Promise<{
     succeeded: boolean;
     findings: ReviewFinding[];
+    hypothesisResolutions: RawAiHypothesisResolution[];
     failure?: DecisionPartialFailure;
     limitation?: string;
   }> {
@@ -241,8 +310,8 @@ export class BehavioralReasoningService {
         {
           systemPrompt: params.systemPrompt,
           userPrompt,
-          maxTokens: 1800,
-          temperature: 0.1,
+          maxTokens: 2000,
+          temperature: 0,
           responseFormat: 'json_object',
         },
         aiBehavioralFindingsSchema,
@@ -252,6 +321,7 @@ export class BehavioralReasoningService {
         return {
           succeeded: false,
           findings: [],
+          hypothesisResolutions: [],
           failure: {
             stage: 'ai_reasoning',
             code: 'AI_INVALID_RESPONSE',
@@ -269,6 +339,13 @@ export class BehavioralReasoningService {
           const redactedSnippet = f.snippet
             ? redactSecrets(f.snippet).redactedText.slice(0, 320)
             : undefined;
+          const hypothesisIds = Array.from(
+            new Set(
+              (f.hypothesisIds ?? [])
+                .map((h) => h.trim().toUpperCase())
+                .filter(Boolean),
+            ),
+          );
           return {
             id: `ai:${params.bundle.headCommitSha}:${params.passName}:w${params.window.windowIndex}:${idx}:${f.filePath}`,
             dimension: f.dimension,
@@ -276,6 +353,7 @@ export class BehavioralReasoningService {
             severity: f.severity,
             confidence: f.confidence,
             focusArea: f.focusArea ?? params.defaultFocus,
+            ...(hypothesisIds.length > 0 ? { hypothesisIds } : {}),
             title: f.title,
             description: f.description,
             whyItMatters: f.whyItMatters,
@@ -297,7 +375,28 @@ export class BehavioralReasoningService {
           };
         });
 
-      return { succeeded: true, findings };
+      const hypothesisResolutions: RawAiHypothesisResolution[] = (
+        result.data.hypothesisResolutions ?? []
+      ).map((r) => ({
+        hypothesisId: r.hypothesisId.trim().toUpperCase(),
+        passName: params.passName,
+        state: r.state,
+        confidence: r.confidence ?? 'medium',
+        ...(r.filePath && params.knownFiles.has(r.filePath)
+          ? { filePath: r.filePath }
+          : {}),
+        ...(r.startLine ? { startLine: r.startLine } : {}),
+        ...(r.symbolName ? { symbolName: r.symbolName } : {}),
+        ...(r.snippet
+          ? { snippet: redactSecrets(r.snippet).redactedText.slice(0, 320) }
+          : {}),
+        explanation: r.explanation,
+        ...(r.verificationQuestion
+          ? { verificationQuestion: r.verificationQuestion }
+          : {}),
+      }));
+
+      return { succeeded: true, findings, hypothesisResolutions };
     } catch (err) {
       const code =
         err instanceof AppError
@@ -312,6 +411,7 @@ export class BehavioralReasoningService {
       return {
         succeeded: false,
         findings: [],
+        hypothesisResolutions: [],
         failure: {
           stage: 'ai_reasoning',
           code,
@@ -332,6 +432,8 @@ export class BehavioralReasoningService {
     understanding?: AiChangeUnderstanding;
     impactReport?: ImpactAnalysisReport;
     feedbackNotes: string[];
+    priorFindings?: ReviewFinding[];
+    priorResolutions?: RawAiHypothesisResolution[];
     includeKinds: string[];
   }): string {
     const sections: string[] = [];
@@ -347,13 +449,42 @@ export class BehavioralReasoningService {
     }
 
     if (params.understanding) {
+      const checklist =
+        params.understanding.riskHypotheses.length > 0
+          ? params.understanding.riskHypotheses
+              .map((h, i) => `  [RH-${i + 1}] ${h}`)
+              .join('\n')
+          : '  none';
       sections.push(
         [
           'Change Understanding Context:',
           `- Technical Summary: ${params.understanding.technicalSummary}`,
           `- Modified Contracts: ${params.understanding.modifiedContracts.map((c) => `${c.area}:${c.name} -> ${c.changeSummary}`).join('; ') || 'none'}`,
-          `- Risk Hypotheses to Investigate: ${params.understanding.riskHypotheses.join(' | ') || 'none'}`,
+          `- Numbered Risk Hypotheses to Resolve:\n${checklist}`,
           `- Known Gaps: ${params.understanding.knowledgeGaps.join(' | ') || 'none'}`,
+        ].join('\n'),
+      );
+    }
+
+    if (
+      (params.priorFindings && params.priorFindings.length > 0) ||
+      (params.priorResolutions && params.priorResolutions.length > 0)
+    ) {
+      const resolvedIds = Array.from(
+        new Set(
+          (params.priorResolutions ?? []).map(
+            (r) => `${r.hypothesisId}:${r.state}`,
+          ),
+        ),
+      );
+      const findingRecap = (params.priorFindings ?? [])
+        .slice(-8)
+        .map((f) => `${f.title} (${f.evidence[0]?.filePath ?? 'repo'})`);
+      sections.push(
+        [
+          'Prior Pass / Rollover Window Continuity (preserve and avoid duplicating unless new evidence contradicts):',
+          `- Previously resolved hypotheses: ${resolvedIds.join(', ') || 'none'}`,
+          `- Findings already recorded: ${findingRecap.join(' | ') || 'none'}`,
         ].join('\n'),
       );
     }

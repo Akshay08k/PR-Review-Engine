@@ -10,7 +10,7 @@ import {
 import { CalibrationRuleRecord } from '../feedback-learning/feedback-learning.types';
 import { ImpactAnalysisService } from '../impact-analysis/impact-analysis.service';
 import { PrIntegrationRepository } from '../pr-integration/pr-integration.repository';
-import { BehavioralReasoningService } from './behavioral-reasoning.service';
+import { BehavioralReasoningService, RawAiHypothesisResolution } from './behavioral-reasoning.service';
 import { ChangeUnderstandingService } from './change-understanding.service';
 import {
   AiChangeUnderstanding,
@@ -24,6 +24,9 @@ import {
   FindingSeverity,
   PrDecisionReport,
   ReviewFinding,
+  RiskHypothesisEvidenceRef,
+  RiskHypothesisResolution,
+  RiskHypothesisResolutionState,
   ScoreSummary,
   ScoringConfig,
 } from './decision-engine.types';
@@ -90,10 +93,11 @@ export class DecisionEngineService {
       this.behavioralReasoning ?? new BehavioralReasoningService(this.ai);
     const findingsRes = skipFollowupAi
       ? {
-          aiFindings: [],
+          aiFindings: [] as ReviewFinding[],
+          rawHypothesisResolutions: [] as RawAiHypothesisResolution[],
           aiUsed: false,
-          aiFailures: [],
-          aiLimitations: [],
+          aiFailures: [] as DecisionPartialFailure[],
+          aiLimitations: [] as string[],
         }
       : await reasoningSvc.analyze({
           bundle: input.contextBundle,
@@ -127,6 +131,15 @@ export class DecisionEngineService {
       activeCalibrations,
     );
 
+    const riskHypothesisResolutions = this.reconcileRiskHypothesisResolutions({
+      understanding: understandingRes.understanding,
+      rawResolutions: findingsRes.rawHypothesisResolutions ?? [],
+      findings: calibratedFindings,
+      contextBundle: input.contextBundle,
+      impactReport: input.impactReport,
+      behavioralReasoningUsed: findingsRes.aiUsed,
+    });
+
     const scored = scoreDecisionEvaluation({
       findings: calibratedFindings,
       contextBundle: input.contextBundle,
@@ -148,6 +161,7 @@ export class DecisionEngineService {
       understandingRes.understanding,
       verificationRes.metrics,
       scored.scoreSummary,
+      riskHypothesisResolutions,
     );
     const partialFailures: DecisionPartialFailure[] = [];
     if (understandingRes.partialFailure) {
@@ -167,6 +181,14 @@ export class DecisionEngineService {
       limitations.push(understandingRes.limitation);
     }
     limitations.push(...findingsRes.aiLimitations);
+    const unaddressedHypotheses = riskHypothesisResolutions.filter(
+      (r) => r.state === 'not_evaluated',
+    );
+    if (unaddressedHypotheses.length > 0 && findingsRes.aiUsed) {
+      limitations.push(
+        `${unaddressedHypotheses.length} risk hypothesis(es) omitted explicit behavioral evaluation (${unaddressedHypotheses.map((h) => h.hypothesisId).join(', ')}).`,
+      );
+    }
     if (scored.evaluationCoverage.missingVerificationAreas.length > 0) {
       limitations.push(
         `Unverified check areas: ${scored.evaluationCoverage.missingVerificationAreas.join(', ')}.`,
@@ -191,6 +213,9 @@ export class DecisionEngineService {
       aiUsed,
       evaluationCoverage: scored.evaluationCoverage,
       evidenceCalibration: verificationRes.metrics,
+      ...(riskHypothesisResolutions.length > 0
+        ? { riskHypothesisResolutions }
+        : {}),
       evaluatedAt: new Date().toISOString(),
     };
   }
@@ -271,6 +296,13 @@ export class DecisionEngineService {
         }
       }
 
+      const mergedHypothesisIds = Array.from(
+        new Set([
+          ...(primary.hypothesisIds ?? []),
+          ...(secondary.hypothesisIds ?? []),
+        ]),
+      );
+
       consolidated[existingIdx] = {
         ...primary,
         classification:
@@ -283,6 +315,9 @@ export class DecisionEngineService {
           ? secondary.confidence
           : primary.confidence,
         focusArea: primary.focusArea ?? secondary.focusArea,
+        ...(mergedHypothesisIds.length > 0
+          ? { hypothesisIds: mergedHypothesisIds }
+          : {}),
         suggestedFix: primary.suggestedFix ?? secondary.suggestedFix,
         verificationQuestion:
           primary.verificationQuestion ?? secondary.verificationQuestion,
@@ -299,6 +334,7 @@ export class DecisionEngineService {
     aiUnderstanding?: AiChangeUnderstanding,
     evidenceCalibration?: EvidenceCalibrationMetrics,
     scoreSummary?: ScoreSummary,
+    riskHypothesisResolutions?: RiskHypothesisResolution[],
   ): ChangeSummary {
     const changedFiles = Array.from(
       new Set(
@@ -324,10 +360,231 @@ export class DecisionEngineService {
       impactedTestsCount: input.impactReport?.summary.impactedTestsCount ?? 0,
       evaluationCoverage,
       ...(aiUnderstanding ? { aiUnderstanding } : {}),
+      ...(riskHypothesisResolutions && riskHypothesisResolutions.length > 0
+        ? { riskHypothesisResolutions }
+        : {}),
       ...(evidenceCalibration ? { evidenceCalibration } : {}),
       ...(scoreSummary ? { scoreSummary } : {}),
       ...(prMeta ? { prIntent: prMeta.content } : {}),
     };
+  }
+
+  private reconcileRiskHypothesisResolutions(params: {
+    understanding?: AiChangeUnderstanding;
+    rawResolutions: RawAiHypothesisResolution[];
+    findings: ReviewFinding[];
+    contextBundle: DecisionEvaluationInput['contextBundle'];
+    impactReport?: DecisionEvaluationInput['impactReport'];
+    behavioralReasoningUsed: boolean;
+  }): RiskHypothesisResolution[] {
+    const hypotheses = params.understanding?.riskHypotheses ?? [];
+    if (hypotheses.length === 0) {
+      return [];
+    }
+
+    const statePriority: Record<RiskHypothesisResolutionState, number> = {
+      confirmed: 4,
+      rejected_with_evidence: 3,
+      uncertain: 2,
+      not_evaluated: 1,
+    };
+
+    const knownChangedSymbols = Array.from(
+      new Set(params.impactReport?.changedSymbols ?? []),
+    );
+    const knownImpactedFiles = Array.from(
+      new Set(
+        (params.impactReport?.impactedItems ?? []).map((i) => i.filePath),
+      ),
+    );
+    const knownImpactedSymbols = Array.from(
+      new Set(
+        (params.impactReport?.impactedItems ?? [])
+          .flatMap((i) => i.evidence.map((e) => e.symbolOrSource))
+          .filter(Boolean),
+      ),
+    );
+    const knownBundleFiles = new Set<string>([
+      ...params.contextBundle.items
+        .map((i) => i.filePath)
+        .filter((p): p is string => Boolean(p)),
+      ...knownImpactedFiles,
+    ]);
+
+    return hypotheses.map((hypothesis, idx) => {
+      const hypothesisId = `RH-${idx + 1}`;
+      const hypothesisTokens = this.extractRootCauseTokens({
+        id: hypothesisId,
+        dimension: 'logic_behavior',
+        classification: 'potential_concern',
+        severity: 'info',
+        confidence: 'low',
+        title: hypothesis,
+        description: '',
+        whyItMatters: '',
+        evidence: [],
+        origin: 'ai_reasoned',
+      });
+
+      const matchingRaw = params.rawResolutions.filter(
+        (r) => r.hypothesisId.toUpperCase() === hypothesisId,
+      );
+      matchingRaw.sort(
+        (a, b) => statePriority[b.state] - statePriority[a.state],
+      );
+      const primaryRaw = matchingRaw[0];
+
+      // Collect surviving linked findings (explicit hypothesisIds link or strong symbol/token match)
+      const linkedFindings = params.findings.filter((f) => {
+        if (f.classification === 'not_verifiable') {
+          return false;
+        }
+        if (f.hypothesisIds?.includes(hypothesisId)) {
+          return true;
+        }
+        if (f.origin !== 'ai_reasoned' || hypothesisTokens.size === 0) {
+          return false;
+        }
+        const fTokens = this.extractRootCauseTokens(f);
+        let shared = 0;
+        for (const t of hypothesisTokens) {
+          if (fTokens.has(t)) shared += 1;
+        }
+        return shared >= 2;
+      });
+
+      const evidenceReferences: RiskHypothesisEvidenceRef[] = [];
+      const seenEvKey = new Set<string>();
+      const pushEvidence = (ref: RiskHypothesisEvidenceRef) => {
+        const key = `${ref.filePath}:${ref.startLine ?? ''}:${ref.symbolName ?? ''}`;
+        if (!seenEvKey.has(key)) {
+          seenEvKey.add(key);
+          evidenceReferences.push(ref);
+        }
+      };
+
+      for (const f of linkedFindings) {
+        for (const ev of f.evidence) {
+          if (ev.filePath && knownBundleFiles.has(ev.filePath)) {
+            pushEvidence({
+              filePath: ev.filePath,
+              ...(ev.startLine ? { startLine: ev.startLine } : {}),
+              ...(ev.symbolName ? { symbolName: ev.symbolName } : {}),
+              ...(ev.snippet ? { snippet: ev.snippet } : {}),
+              explanation: ev.explanation,
+            });
+          }
+        }
+      }
+      for (const raw of matchingRaw) {
+        if (raw.filePath && knownBundleFiles.has(raw.filePath)) {
+          pushEvidence({
+            filePath: raw.filePath,
+            ...(raw.startLine ? { startLine: raw.startLine } : {}),
+            ...(raw.symbolName ? { symbolName: raw.symbolName } : {}),
+            ...(raw.snippet ? { snippet: raw.snippet } : {}),
+            explanation: raw.explanation,
+          });
+        }
+      }
+
+      const verificationQuestions = Array.from(
+        new Set([
+          ...matchingRaw
+            .map((r) => r.verificationQuestion)
+            .filter((q): q is string => Boolean(q)),
+          ...linkedFindings
+            .map((f) => f.verificationQuestion)
+            .filter((q): q is string => Boolean(q)),
+        ]),
+      );
+
+      // Link relevant changedSymbols, impactedSymbols, and impactedFiles
+      const matchedChangedSymbols = knownChangedSymbols.filter((sym) =>
+        hypothesis.toLowerCase().includes(sym.toLowerCase()) ||
+        matchingRaw.some((r) => r.symbolName === sym) ||
+        linkedFindings.some((f) =>
+          f.evidence.some((e) => e.symbolName === sym),
+        ),
+      );
+      const matchedImpactedFiles = Array.from(
+        new Set([
+          ...evidenceReferences
+            .map((e) => e.filePath)
+            .filter((fp) => knownImpactedFiles.includes(fp)),
+          ...knownImpactedFiles.filter((fp) => {
+            const base = fp.split('/').pop()?.replace(/\.[^.]+$/, '') ?? '';
+            return base.length >= 4 && hypothesis.toLowerCase().includes(base.toLowerCase());
+          }),
+        ]),
+      );
+      const matchedImpactedSymbols = knownImpactedSymbols.filter((sym) =>
+        matchedImpactedFiles.length > 0 ||
+        hypothesis.toLowerCase().includes(sym.toLowerCase()),
+      );
+
+      let finalState: RiskHypothesisResolutionState;
+      let confidence: FindingConfidence;
+      let rationale: string;
+
+      if (!params.behavioralReasoningUsed) {
+        finalState = 'not_evaluated';
+        confidence = 'low';
+        rationale =
+          'Behavioral reasoning did not complete for this risk hypothesis (AI provider unavailable or failed).';
+      } else if (!primaryRaw) {
+        if (linkedFindings.length > 0) {
+          finalState = 'uncertain';
+          confidence = 'medium';
+          rationale = `AI passes did not return an explicit ${hypothesisId} verdict, but ${linkedFindings.length} related finding(s) remain under review.`;
+        } else {
+          finalState = 'not_evaluated';
+          confidence = 'low';
+          rationale = `Behavioral reasoning omitted an explicit evaluation for ${hypothesisId}.`;
+        }
+      } else if (primaryRaw.state === 'confirmed') {
+        if (linkedFindings.length > 0 || evidenceReferences.length > 0) {
+          finalState = 'confirmed';
+          confidence = primaryRaw.confidence;
+          rationale = primaryRaw.explanation;
+        } else {
+          finalState = 'uncertain';
+          confidence = 'low';
+          rationale = `AI marked ${hypothesisId} confirmed without surviving verified source evidence or findings; downgraded to uncertain.`;
+        }
+      } else if (primaryRaw.state === 'rejected_with_evidence') {
+        if (evidenceReferences.length > 0) {
+          finalState = 'rejected_with_evidence';
+          confidence = primaryRaw.confidence;
+          rationale = primaryRaw.explanation;
+        } else {
+          finalState = 'uncertain';
+          confidence = 'low';
+          rationale = `AI rejected ${hypothesisId} without citing a verified source file in context; downgraded to uncertain.`;
+        }
+      } else {
+        finalState = primaryRaw.state;
+        confidence = primaryRaw.confidence;
+        rationale = primaryRaw.explanation;
+      }
+
+      return {
+        hypothesisId,
+        hypothesis,
+        state: finalState,
+        confidence,
+        changedSymbols:
+          matchedChangedSymbols.length > 0
+            ? matchedChangedSymbols
+            : knownChangedSymbols.slice(0, 5),
+        impactedSymbols: matchedImpactedSymbols.slice(0, 8),
+        impactedFiles: matchedImpactedFiles.slice(0, 8),
+        evidenceReferences,
+        resultingFindingIds: linkedFindings.map((f) => f.id),
+        verificationQuestions,
+        rationale,
+      };
+    });
   }
 
   private areOverlappingFindings(a: ReviewFinding, b: ReviewFinding): boolean {

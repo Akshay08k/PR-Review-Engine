@@ -25,7 +25,7 @@ interface PrReviewRow {
   status: ReviewRunStatus;
   context_session_id: string | null;
   context_quality: ContextQualityTier;
-  score: number;
+  score: number | null;
   recommendation: ReviewRecommendation;
   blocker_override_applied: boolean;
   change_summary: ChangeSummary;
@@ -52,7 +52,7 @@ export class ReviewWorkflowRepository {
     status: ReviewRunStatus;
     contextSessionId: string | null;
     contextQuality: ContextQualityTier;
-    score: number;
+    score: number | null;
     recommendation: ReviewRecommendation;
     blockerOverrideApplied: boolean;
     changeSummary: ChangeSummary;
@@ -245,7 +245,10 @@ export class ReviewWorkflowRepository {
       status: row.status,
       contextSessionId: row.context_session_id,
       contextQuality: row.context_quality,
-      score: Number(row.score),
+      score:
+        row.score === null || row.score === undefined
+          ? null
+          : Number(row.score),
       recommendation: row.recommendation,
       blockerOverrideApplied: Boolean(row.blocker_override_applied),
       changeSummary: row.change_summary,

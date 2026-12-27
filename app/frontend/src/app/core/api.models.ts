@@ -146,10 +146,16 @@ export type TestExecutionState =
   | 'trusted_ci_passed'
   | 'trusted_ci_failed';
 
+export type OverallScoreStatus = 'scored' | 'not_scored';
+
 export interface ScoreSummary {
+  scoreStatus: OverallScoreStatus;
+  score: number | null;
   isCompositeMeaningful: boolean;
   evaluatedWeightRatio: number;
+  minimumWeightThreshold: number;
   cappedByMissingExecution: boolean;
+  unscoredReason?: string;
   explanation: string;
 }
 
@@ -242,6 +248,34 @@ export interface ImportantImplementationChange {
   summary: string;
 }
 
+export type RiskHypothesisResolutionState =
+  | 'confirmed'
+  | 'rejected_with_evidence'
+  | 'uncertain'
+  | 'not_evaluated';
+
+export interface RiskHypothesisEvidenceRef {
+  filePath: string;
+  startLine?: number;
+  symbolName?: string;
+  snippet?: string;
+  explanation: string;
+}
+
+export interface RiskHypothesisResolution {
+  hypothesisId: string;
+  hypothesis: string;
+  state: RiskHypothesisResolutionState;
+  confidence: 'high' | 'medium' | 'low';
+  changedSymbols: string[];
+  impactedSymbols: string[];
+  impactedFiles: string[];
+  evidenceReferences: RiskHypothesisEvidenceRef[];
+  resultingFindingIds: string[];
+  verificationQuestions: string[];
+  rationale: string;
+}
+
 export interface AiChangeUnderstanding {
   source: 'ai';
   technicalSummary: string;
@@ -279,6 +313,7 @@ export interface ChangeSummary {
   prIntent?: string;
   evaluationCoverage?: EvaluationCoverage;
   aiUnderstanding?: AiChangeUnderstanding;
+  riskHypothesisResolutions?: RiskHypothesisResolution[];
   evidenceCalibration?: EvidenceCalibrationMetrics;
   scoreSummary?: ScoreSummary;
 }
@@ -299,7 +334,7 @@ export interface PersistedPrReviewRecord {
   status: 'completed' | 'partial' | 'failed';
   contextSessionId: string | null;
   contextQuality: 'rich' | 'limited' | 'minimal';
-  score: number;
+  score: number | null;
   recommendation: ReviewRecommendation;
   blockerOverrideApplied: boolean;
   changeSummary: ChangeSummary;

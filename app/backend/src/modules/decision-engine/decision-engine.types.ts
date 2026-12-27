@@ -71,6 +71,7 @@ export interface ReviewFinding {
   whyItMatters: string;
   suggestedFix?: string;
   verificationQuestion?: string;
+  hypothesisIds?: string[];
   evidence: FindingEvidence[];
   evidenceVerification?: EvidenceVerificationDetail;
   origin: 'deterministic' | 'ai_reasoned';
@@ -101,10 +102,16 @@ export type TestExecutionState =
   | 'trusted_ci_passed'
   | 'trusted_ci_failed';
 
+export type OverallScoreStatus = 'scored' | 'not_scored';
+
 export interface ScoreSummary {
+  scoreStatus: OverallScoreStatus;
+  score: number | null;
   isCompositeMeaningful: boolean;
   evaluatedWeightRatio: number;
+  minimumWeightThreshold: number;
   cappedByMissingExecution: boolean;
+  unscoredReason?: string;
   explanation: string;
 }
 
@@ -174,6 +181,34 @@ export interface ImportantImplementationChange {
   summary: string;
 }
 
+export type RiskHypothesisResolutionState =
+  | 'confirmed'
+  | 'rejected_with_evidence'
+  | 'uncertain'
+  | 'not_evaluated';
+
+export interface RiskHypothesisEvidenceRef {
+  filePath: string;
+  startLine?: number;
+  symbolName?: string;
+  snippet?: string;
+  explanation: string;
+}
+
+export interface RiskHypothesisResolution {
+  hypothesisId: string;
+  hypothesis: string;
+  state: RiskHypothesisResolutionState;
+  confidence: FindingConfidence;
+  changedSymbols: string[];
+  impactedSymbols: string[];
+  impactedFiles: string[];
+  evidenceReferences: RiskHypothesisEvidenceRef[];
+  resultingFindingIds: string[];
+  verificationQuestions: string[];
+  rationale: string;
+}
+
 export interface AiChangeUnderstanding {
   source: 'ai';
   technicalSummary: string;
@@ -211,6 +246,7 @@ export interface ChangeSummary {
   prIntent?: string;
   evaluationCoverage?: EvaluationCoverage;
   aiUnderstanding?: AiChangeUnderstanding;
+  riskHypothesisResolutions?: RiskHypothesisResolution[];
   evidenceCalibration?: EvidenceCalibrationMetrics;
   scoreSummary?: ScoreSummary;
 }
@@ -235,7 +271,7 @@ export interface PrDecisionReport {
   changeSummary: ChangeSummary;
   findings: ReviewFinding[];
   dimensionAssessments: DimensionAssessment[];
-  score: number;
+  score: number | null;
   scoreSummary?: ScoreSummary;
   recommendation: ReviewRecommendation;
   blockerOverrideApplied: boolean;
@@ -246,5 +282,6 @@ export interface PrDecisionReport {
   aiUsed: boolean;
   evaluationCoverage: EvaluationCoverage;
   evidenceCalibration?: EvidenceCalibrationMetrics;
+  riskHypothesisResolutions?: RiskHypothesisResolution[];
   evaluatedAt: string;
 }

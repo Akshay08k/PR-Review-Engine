@@ -349,13 +349,18 @@ One category must never substitute for another (e.g., a clean build does not pro
 9. Live `HRMS PR #1` benchmark rerun compared against audit baseline (`81/100 needs_review`): `Tested and Verified` (`40/100 needs_review`, secondary `ScoreSummary`, honest coverage flags).
 10. Automated tests cover scoring, coverage, approval decisions, blocker precedence, test states, and AI failure fallback: `Tested and Verified`; live external CI webhook ingestion & automated target-repo runner remain `Partially Verified` at model boundary (`source: 'trusted_ci'` schema ready; ingestion `Deferred` to `S6`).
 
+#### S1 Score Semantics Correction (`2026-12-27`, Post-S1 Forensic Investigation)
+- Following investigation of the pre-S1 (`81`–`88`) vs. S1 (`40/100`) `HRMS PR #1` score shift, confirmed that `40/100` represented `change_risk` alone (`10%` rubric weight) after `90%` of unexecuted dimensions became `null`.
+- Added migration `010_nullable_unscored_reviews.sql` (`pr_reviews.score` nullable) and `ScoreSummary.scoreStatus` (`'scored' | 'not_scored'`) with initial candidate `MINIMUM_SCORE_WEIGHT_THRESHOLD = 0.45` plus `executionVerification === true`; reviews below threshold withhold aggregate `score: null` (`Not scored`) while keeping `change_risk` (`40/100`), findings, `recommendation` gates, and historical integer rows (`81`, etc.) cleanly intact and distinguishable.
+- Verified with backend `tsc --noEmit`, `eslint`, `nest build`, full Jest (`21/21` suites, `60/60` tests including all 10 S1 score-semantics regression/DB specs), Angular `ng build` + Karma (`4/4`), and live Docker `HRMS PR #1` rerun (`job 4c9cf58c`: `score: null / Not scored`, `scoreStatus: 'not_scored'`, `evaluatedWeightRatio: 0.1`, `change_risk: 40/100`, `recommendation: needs_review`, graceful fallback under Gemini HTTP `503`).
+
 ---
 
 ## Planned Stabilization Milestones (`S2`–`S6` Detailed Definitions)
 
 ---
 
-### Milestone S2 — Feedback and Context Correctness (`Partially Verified` `2026-12-27`)
+### Milestone S2 — Feedback and Context Correctness (`Verified` `2026-12-27`)
 
 #### 1. Objective
 Ensure reviewer feedback rules and repository context retrieval cannot silently corrupt or contaminate PR review results across reruns or repositories.
@@ -376,17 +381,11 @@ Ensure reviewer feedback rules and repository context retrieval cannot silently 
 - Tests proving reviewed contract context matches the requested `headCommitSha` commit even when the local working tree differs.
 
 #### 5. Status
-`Partially Verified` (`2026-12-27`, awaiting live Pass B AI completion) — Implemented S2 guarantees plus S2 Acceptance Audit corrections:
-1. **AI feedback `ruleKey` isolation (`P0-1`):** Scoped `extractRuleKey` (`feedback-learning.service.ts`, `feedback-learning.repository.ts`, `decision-engine.service.ts`) to `ai:<passName>:<focusArea>:<category>`; excluded bare legacy `'ai'` rows from `noisyRules` calibration recommendations (`analyzeRepositoryFeedback`) and ignored `'ai'` in `applyCalibrations` so legacy or unrelated feedback cannot suppress distinct AI rules.
-2. **Cross-source & same-file deduplication (`P0` fix):** Replaced the blind same-file `<= 3`-line / shared-dimension AI merge rule in `areOverlappingFindings` (`decision-engine.service.ts`) with root-cause semantic overlap (`areSemanticallyOverlapping`, `extractRootCauseTokens`) so distinct findings within 3 lines stay separate while true duplicates and `det-tests-missing` + AI missing-test variants consolidate preserving deterministic IDs and AI remediation guidance. Aligned missing-test classification via shared `MISSING_TEST_PATTERN` (`feedback-learning.service.ts`).
-3. **Context session freshness & retry reset (`P0` fix + `P1-3`):** Fixed `resetSessionForRecompute` (`context-engine.repository.ts`) to reset `retry_count = 0`; added explicit `forceRecompute` propagation across review endpoints/orchestrator/Angular UI plus automatic `expired`, `tokenBudget`, and `reindexedAfterSession` invalidation in `ContextEngineService` while retaining Layer 2 blob cache hits.
-4. **Commit-pinned contract search (`P1-4`):** Added commit-pinned `GitService.searchTextAtRevision` (`git grep -n -F -z` at `headCommitSha`) wired through `RepositoryKnowledgeService.searchText` for `ContextEngineService` contract discovery.
-
-Verified via `tsc --noEmit`, `eslint`, `nest build`, full Jest (`21/21` suites, `58/58` tests covering distinct <=3-line findings, shared missing-test phrases/non-matches, expired/budget/reindex invalidation, `retry_count` reset recovery, automatic review rerun recomputation, PostgreSQL AI feedback lifecycle + legacy `'ai'` exclusion, and end-to-end `ContextEngineService` commit-pinned route contract exclusion), Angular `ng build` + Karma (`3/3`), live Docker `GET /health/ready`, commit-pinned `HRMS` search (`81` matches at `9cf971834d`), and live `HRMS PR #1` rerun (`job 56fed373`: context session recomputed with `46` Layer 2 cache hits; external Gemini provider returned HTTP `503`, so review degraded gracefully to `40/100 needs_review` with deterministic findings preserved). Kept `Partially Verified` strictly because external Gemini `503` prevented live Pass B runtime observation on `HRMS PR #1`.
+`Verified` (`2026-12-27`) — Implemented S2 guarantees plus S2 Acceptance Audit corrections (scoped `ai:<passName>:<focusArea>:<category>` feedback `ruleKey`, exclusion of legacy `'ai'` rows from `noisyRules` & `applyCalibrations`, semantic root-cause deduplication via `areSemanticallyOverlapping` + shared `MISSING_TEST_PATTERN`, `retry_count = 0` reset in `resetSessionForRecompute`, explicit/automatic session freshness invalidation preserving Layer 2 blob cache, and commit-pinned `GitService.searchTextAtRevision`). Verified with `tsc --noEmit`, `eslint`, `nest build`, full Jest (`21/21` suites, `59/59` tests including PostgreSQL integration tests), Angular `ng build` + Karma (`3/3`), live Docker `HRMS` search (`81` matches at `9cf971834d`), and clean live `HRMS PR #1` reruns where Pass B (`caller_contract_tests`) succeeded with `partialFailures: []` and zero missing-test duplication (`job a8450342`, `job 71aca842`).
 
 ---
 
-### Milestone S3 — Behavioral Reasoning Reliability (`Not Started`)
+### Milestone S3 — Behavioral Reasoning Reliability (`Verified` `2026-12-27`)
 
 #### 1. Objective
 Make AI behavioral reasoning systematic, risk-traceable, and repeatable across reasoning passes and context rollover windows without introducing ungrounded graph/reasoning infrastructure.
@@ -408,11 +407,14 @@ Make AI behavioral reasoning systematic, risk-traceable, and repeatable across r
 - Evidence traceability checks from hypothesis -> context slice -> finding/question.
 
 #### 5. Status
-`Not Started` (pending full live S2 acceptance).
+`Verified` (`2026-12-27`) — Implemented structured `RiskHypothesisResolution` tracking (`decision-engine.types.ts`, `change-understanding.service.ts`, `behavioral-reasoning.service.ts`, `decision-engine.service.ts`, Angular `pr-review-dashboard` & `api.models.ts`):
+- Assigns every `AiChangeUnderstanding.riskHypotheses` item an explicit resolution state (`confirmed`, `rejected_with_evidence`, `uncertain`, `not_evaluated`) alongside independent `confidence` (`high` | `medium` | `low`), `changedSymbols`, `impactedSymbols`, `impactedFiles`, verified `evidenceReferences`, `resultingFindingIds`, and `verificationQuestions`.
+- Passes numbered `[RH-k]` hypothesis checklists and prior window finding/resolution continuity recaps across multi-batch rollover windows (`partitionBundleByBatches`) at `temperature: 0`, preserving earlier findings and downgrading ungrounded `confirmed`/`rejected_with_evidence` claims to `uncertain` while flagging omitted hypotheses explicitly as `not_evaluated`.
+- Verified via `tsc --noEmit`, `eslint`, `nest build`, full Jest (`21/21` suites, `59/59` tests including multi-window rollover, all 4 hypothesis states, omitted hypothesis fallback, nonexistent-file downgrade, and repeated-run equality), Angular `ng build` + Karma (`3/3`), and two repeated live `HRMS PR #1` Docker runs (`job a8450342` `completed` & `job 71aca842` `completed`, both `needs_review` with `RH-1` anchored to `ResignationsController.cs:74,77`, verified snippets, linked `resultingFindingIds`, and `partialFailures: []`).
 
 ---
 
-### Milestone S4 — Security and Integration Readiness (`Not Started`)
+### Milestone S4 — Security and Integration Readiness (`Ready`, `Not Started`)
 
 #### 1. Objective
 Harden runtime authentication, repository boundaries, webhook ingestion, CORS, and secret protections so the PR Review Engine is safe to expose outside trusted local development.
@@ -434,7 +436,7 @@ Harden runtime authentication, repository boundaries, webhook ingestion, CORS, a
 - Cross-tenant / cross-repository isolation integration tests.
 
 #### 5. Status
-`Not Started`.
+`Ready`, `Not Started` (`S3` prerequisite verified).
 
 ---
 

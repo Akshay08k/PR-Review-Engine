@@ -101,7 +101,7 @@ export class ChangeUnderstandingService {
             ].join(' '),
             userPrompt,
             maxTokens: 1600,
-            temperature: 0.1,
+            temperature: 0,
             responseFormat: 'json_object',
           },
           aiChangeUnderstandingSchema,

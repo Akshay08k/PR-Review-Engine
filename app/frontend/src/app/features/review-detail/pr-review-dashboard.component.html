@@ -69,12 +69,18 @@
         </div>
         <div
           class="score-circle"
-          [class.score-danger]="review.blockerOverrideApplied || review.score < 60"
-          [class.score-muted]="!(review.evaluationCoverage ?? review.changeSummary.evaluationCoverage)?.sufficientForApproval && !review.blockerOverrideApplied"
+          [class.score-danger]="review.blockerOverrideApplied || (isOverallScored && (review.score ?? 0) < 60)"
+          [class.score-muted]="!isOverallScored || (!(review.evaluationCoverage ?? review.changeSummary.evaluationCoverage)?.sufficientForApproval && !review.blockerOverrideApplied)"
         >
-          <span class="score-secondary-label">Score</span>
-          <span class="score-num">{{ review.score }}</span>
-          <span class="score-denom">/100</span>
+          @if (isOverallScored) {
+            <span class="score-secondary-label">Score</span>
+            <span class="score-num">{{ review.score }}</span>
+            <span class="score-denom">/100</span>
+          } @else {
+            <span class="score-secondary-label">Code Score</span>
+            <span class="score-num" style="font-size: 0.95rem;">Not scored</span>
+            <span class="score-denom">{{ evaluatedWeightPercent }}% weight</span>
+          }
         </div>
       </div>
     </header>
@@ -83,7 +89,10 @@
       <div class="rationale-box">
         <strong>Recommendation Rationale:</strong> {{ recommendationRationale }}
         @if (review.changeSummary.scoreSummary; as sSum) {
-          <div class="muted" style="margin-top: 0.35rem;">{{ sSum.explanation }}</div>
+          <div class="muted" style="margin-top: 0.35rem;">
+            <strong>Score Validity ({{ evaluatedWeightPercent }}% of rubric evaluated; {{ minimumWeightThresholdPercent }}% threshold):</strong>
+            {{ sSum.unscoredReason ?? sSum.explanation }}
+          </div>
         }
       </div>
     }
@@ -164,7 +173,43 @@
                 </ul>
               </div>
             }
-            @if (aiSummary.riskHypotheses.length > 0) {
+            @if (review.changeSummary.riskHypothesisResolutions?.length) {
+              <div>
+                <strong>Risk Hypothesis Resolutions:</strong>
+                <ul>
+                  @for (rh of review.changeSummary.riskHypothesisResolutions; track rh.hypothesisId) {
+                    <li style="margin-bottom: 0.45rem;">
+                      <span class="mono">{{ rh.hypothesisId }}</span>
+                      <strong> {{ rh.hypothesis }}</strong>
+                      <span
+                        class="badge"
+                        style="margin-left: 0.35rem;"
+                        [class.badge-danger]="rh.state === 'confirmed'"
+                        [class.badge-success]="rh.state === 'rejected_with_evidence'"
+                        [class.badge-warn]="rh.state === 'uncertain'"
+                        [class.badge-neutral]="rh.state === 'not_evaluated'"
+                      >
+                        {{ formatLabel(rh.state) }}
+                      </span>
+                      <span class="badge badge-outline" style="margin-left: 0.25rem;">
+                        Confidence: {{ rh.confidence }}
+                      </span>
+                      <div class="muted">{{ rh.rationale }}</div>
+                      @if (rh.changedSymbols.length > 0 || rh.resultingFindingIds.length > 0) {
+                        <div class="mono muted" style="font-size: 0.85em;">
+                          @if (rh.changedSymbols.length > 0) {
+                            Symbols: {{ rh.changedSymbols.join(', ') }}
+                          }
+                          @if (rh.resultingFindingIds.length > 0) {
+                            · Findings: {{ rh.resultingFindingIds.length }}
+                          }
+                        </div>
+                      }
+                    </li>
+                  }
+                </ul>
+              </div>
+            } @else if (aiSummary.riskHypotheses.length > 0) {
               <div>
                 <strong>Risk Hypotheses:</strong>
                 <ul>

@@ -272,5 +272,19 @@ describe('Phase 8 — End-to-End Review Workflow (PostgreSQL Jobs + All 4 Engine
     await orchestrator.executeReview(revId2);
     expect(prepareSpy).toHaveBeenCalledWith(revId2, { forceRecompute: true });
     prepareSpy.mockRestore();
+
+    // 5. S1-Score-Semantics: Persists NULL score when coverage < 45% threshold without altering legacy integer scores
+    const unscoredReview = await orchestrator.executeReview(revId2);
+    expect(unscoredReview.score).toBeNull();
+    expect(unscoredReview.changeSummary.scoreSummary?.scoreStatus).toBe('not_scored');
+
+    // Simulate historical row preserving integer score without scoreSummary.scoreStatus
+    await db.query(
+      "UPDATE pr_reviews SET score = 81, change_summary = change_summary - 'scoreSummary' WHERE pr_revision_id = $1",
+      [revId1],
+    );
+    const historicalReview = await orchestrator.getReviewByPrRevisionOrThrow(revId1);
+    expect(historicalReview.score).toBe(81);
+    expect(historicalReview.changeSummary.scoreSummary).toBeUndefined();
   }, 45000);
 });

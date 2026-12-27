@@ -16,6 +16,12 @@ import {
   TestSuiteDetectionState,
 } from './decision-engine.types';
 
+/**
+ * Initial candidate validity threshold: at least 45% of weighted rubric dimensions
+ * must be backed by execution-verified evidence before publishing an aggregate numeric score.
+ */
+export const MINIMUM_SCORE_WEIGHT_THRESHOLD = 0.45;
+
 const DEFAULT_WEIGHTS: Record<EvaluationDimension, number> = {
   technical_correctness: 0.25,
   logic_behavior: 0.2,
@@ -304,7 +310,7 @@ export function scoreDecisionEvaluation(params: {
   config?: ScoringConfig;
 }): {
   dimensionAssessments: DimensionAssessment[];
-  score: number;
+  score: number | null;
   scoreSummary: ScoreSummary;
   recommendation: ReviewRecommendation;
   blockerOverrideApplied: boolean;
@@ -538,39 +544,59 @@ export function scoreDecisionEvaluation(params: {
   const rawScore =
     totalActiveWeight > 0 ? Math.round(weightedSum / totalActiveWeight) : 0;
 
-  // Numeric score is secondary and must not signal readiness when execution checks are absent
-  const cappedByMissingExecution = !evaluationCoverage.executionVerification;
-  const score = cappedByMissingExecution
+  const evaluatedWeightRatio = Number(Math.min(1, totalActiveWeight).toFixed(2));
+  const hasExecutionEvidence = Boolean(evaluationCoverage.executionVerification);
+  const isCompositeMeaningful =
+    evaluatedWeightRatio >= MINIMUM_SCORE_WEIGHT_THRESHOLD &&
+    hasExecutionEvidence;
+
+  // Numeric score is secondary and must not be published when rubric weight < threshold or execution evidence is absent
+  const cappedByMissingExecution = !hasExecutionEvidence;
+  const cappedScore = cappedByMissingExecution
     ? Math.min(rawScore, 59)
     : !evaluationCoverage.sufficientForApproval
       ? Math.min(rawScore, 74)
       : rawScore;
+  const score: number | null = isCompositeMeaningful ? cappedScore : null;
 
   const blockers = params.findings.filter(
     (f) =>
       f.classification === 'confirmed_finding' && f.severity === 'critical',
   );
   const blockerOverrideApplied = blockers.length > 0;
+  // Recommendation gates always evaluate independently using rawScore when needed, never blocked by score === null
   const recommendation = classifyRecommendation(
-    score,
+    rawScore,
     params.findings,
     blockerOverrideApplied,
     evaluationCoverage,
   );
 
-  const evaluatedWeightRatio = Number(Math.min(1, totalActiveWeight).toFixed(2));
-  const isCompositeMeaningful =
-    evaluatedWeightRatio >= 0.45 &&
-    Boolean(evaluationCoverage.executionVerification);
+  const evaluatedPct = Math.round(evaluatedWeightRatio * 100);
+  const thresholdPct = Math.round(MINIMUM_SCORE_WEIGHT_THRESHOLD * 100);
+  const unscoredReason = !isCompositeMeaningful
+    ? !hasExecutionEvidence
+      ? `Overall score withheld (Not scored): no execution checks ran and only ${evaluatedPct}% of weighted rubric dimensions (threshold ${thresholdPct}%) could be scored.`
+      : `Overall score withheld (Not scored): evaluated rubric weight is ${evaluatedPct}% (below ${thresholdPct}% validity threshold).`
+    : undefined;
+
   const scoreSummary: ScoreSummary = {
+    scoreStatus: isCompositeMeaningful ? 'scored' : 'not_scored',
+    score,
     isCompositeMeaningful,
     evaluatedWeightRatio,
+    minimumWeightThreshold: MINIMUM_SCORE_WEIGHT_THRESHOLD,
     cappedByMissingExecution,
+    ...(unscoredReason ? { unscoredReason } : {}),
     explanation: blockerOverrideApplied
-      ? `Secondary score ${score}/100 is overridden by ${blockers.length} confirmed critical blocker(s) forcing request_changes.`
-      : !isCompositeMeaningful
-        ? `Secondary score ${score}/100 covers only ${Math.round(evaluatedWeightRatio * 100)}% of rubric weight without execution verification (capped at ${cappedByMissingExecution ? 59 : 74}); rely on recommendation and findings.`
-        : `Secondary score ${score}/100 reflects ${Math.round(evaluatedWeightRatio * 100)}% evaluated rubric weight.`,
+      ? score !== null
+        ? `Secondary score ${score}/100 is overridden by ${blockers.length} confirmed critical blocker(s) forcing request_changes.`
+        : `Overall score not published (${evaluatedPct}% rubric evaluated); ${blockers.length} confirmed critical blocker(s) force request_changes.`
+      : unscoredReason
+        ? `${unscoredReason} Rely on primary recommendation, individual dimensions, and findings.`
+        : !evaluationCoverage.sufficientForApproval
+          ? `Secondary score ${score}/100 (capped at 74; ${evaluatedPct}% weighted rubric evaluated) without full test approval coverage.`
+          : `Secondary score ${score}/100 reflects ${evaluatedPct}% evaluated rubric weight.`,
   };
 
   return {

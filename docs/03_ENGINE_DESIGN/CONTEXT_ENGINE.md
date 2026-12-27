@@ -297,6 +297,6 @@ Implemented in **Milestone A3** (`context-slicer.ts`, `context-budget.ts`, `cont
 - Relevant `Context History` and `Feedback Learning` conventions.
 - Explicit context limitations, coverage gaps, and evidence provenance (`explicit` vs `inferred`, exact commit/file/line pointers).
 
-### Context Correctness Hardening (`Partially Verified — Milestone S2`, `2026-12-27`)
+### Context Correctness Hardening (`Verified — Milestone S2`, `2026-12-27`)
 - **Explicit & automatic re-run freshness:** `ContextEngineService` checks session expiration, `tokenBudget` changes, and post-session repository indexing (`indexedAt > session.updatedAt`), and `ReviewOrchestratorService` / Angular `Re-run Review` propagate explicit `forceRecompute`; `resetSessionForRecompute` resets `retry_count = 0` while Layer 2 `reusable_context_cache` remains valid per `(repositoryId, filePath, contentHash)`.
 - **Commit-pinned contract lookup:** `ContextEngineService` invokes `RepositoryKnowledgeService.searchText(..., { commitSha: headCommitSha })`, routed through `GitService.searchTextAtRevision` (`git grep` on exact commit objects), ensuring uncommitted local working-tree files never leak into PR context.

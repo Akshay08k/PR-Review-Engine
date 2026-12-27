@@ -42,8 +42,11 @@ describe('PrReviewDashboardComponent', () => {
           impactedTestsCount: 1,
           prIntent: 'PR #42: Update config',
           scoreSummary: {
+            scoreStatus: 'scored' as const,
+            score: 82,
             isCompositeMeaningful: false,
             evaluatedWeightRatio: 0.35,
+            minimumWeightThreshold: 0.45,
             cappedByMissingExecution: true,
             explanation: 'Score is secondary (only 35% weighted dimensions evaluated; execution missing).',
           },
@@ -85,6 +88,27 @@ describe('PrReviewDashboardComponent', () => {
             riskHypotheses: ['Missing env fallback could yield empty string.'],
             knowledgeGaps: ['Runtime deployment env values not verified.'],
           },
+          riskHypothesisResolutions: [
+            {
+              hypothesisId: 'RH-1',
+              hypothesis: 'Missing env fallback could yield empty string.',
+              state: 'uncertain' as const,
+              confidence: 'medium' as const,
+              changedSymbols: ['loadConfig'],
+              impactedSymbols: ['loadConfig'],
+              impactedFiles: ['src/app.ts'],
+              evidenceReferences: [
+                {
+                  filePath: 'src/config.ts',
+                  startLine: 1,
+                  explanation: 'Fallback reads optional env override.',
+                },
+              ],
+              resultingFindingIds: ['f-1'],
+              verificationQuestions: ['Are production env defaults populated?'],
+              rationale: 'Requires deployment config confirmation.',
+            },
+          ],
         },
         impactReport: {
           repositoryId: 'repo-1',
@@ -306,6 +330,9 @@ describe('PrReviewDashboardComponent', () => {
     expect(text).toContain('Score is secondary (only 35% weighted dimensions evaluated; execution missing).');
     expect(text).toContain('Updated config loader to read environment overrides.');
     expect(text).toContain('Missing env fallback could yield empty string.');
+    expect(text).toContain('Risk Hypothesis Resolutions:');
+    expect(text).toContain('RH-1');
+    expect(text).toContain('Confidence: medium');
 
     const rerunBtn = el.querySelector('.top-bar .btn-secondary') as HTMLButtonElement;
     rerunBtn.click();
@@ -325,5 +352,119 @@ describe('PrReviewDashboardComponent', () => {
       comment: '',
     });
     expect(el.textContent).toContain('Saved: accepted');
+  });
+
+  it('displays Not scored instead of change_risk fallback when rubric coverage is insufficient', () => {
+    const getReviewSpy = jasmine.createSpy('getReview').and.returnValue(
+      of({
+        id: 'rev-unscored',
+        reviewJobId: null,
+        prRevisionId: 'pr-rev-unscored',
+        repositoryId: 'repo-1',
+        headCommitSha: 'abcdef999',
+        status: 'completed',
+        contextSessionId: 'sess-unscored',
+        contextQuality: 'limited',
+        score: null,
+        recommendation: 'needs_review',
+        blockerOverrideApplied: false,
+        changeSummary: {
+          changedFilesCount: 8,
+          changedFiles: ['Backend/HRMS/Controllers/ResignationsController.cs'],
+          contextQuality: 'limited',
+          affectedComponents: ['api', 'ui'],
+          impactedFilesCount: 10,
+          impactedTestsCount: 0,
+          scoreSummary: {
+            scoreStatus: 'not_scored' as const,
+            score: null,
+            isCompositeMeaningful: false,
+            evaluatedWeightRatio: 0.1,
+            minimumWeightThreshold: 0.45,
+            cappedByMissingExecution: true,
+            unscoredReason:
+              'Overall score withheld (Not scored): no execution checks ran and only 10% of weighted rubric dimensions (threshold 45%) could be scored.',
+            explanation:
+              'Overall score withheld (Not scored): no execution checks ran.',
+          },
+        },
+        impactReport: null,
+        evaluationCoverage: {
+          build: false,
+          typecheck: false,
+          lint: false,
+          test: false,
+          staticAnalysis: false,
+          aiReasoning: true,
+          aiChangeSummary: true,
+          aiBehavioralReasoning: true,
+          aiEvidenceVerification: true,
+          deterministicAnalysis: true,
+          executionVerification: false,
+          testSuiteState: 'no_test_suite_positively_identified' as const,
+          testExecutionState: 'not_attempted' as const,
+          diffPatternScan: true,
+          impactGraphAnalysis: true,
+          sufficientForApproval: false,
+          missingVerificationAreas: ['build/typecheck execution', 'automated test execution'],
+        },
+        dimensionAssessments: [
+          {
+            dimension: 'change_risk',
+            status: 'evaluated' as const,
+            score: 40,
+            rationale: 'Evaluated from structural dependency distance.',
+          },
+          {
+            dimension: 'technical_correctness',
+            status: 'partially_evaluated' as const,
+            score: null,
+            rationale: 'Partially evaluated (no build/typecheck).',
+          },
+        ],
+        findings: [],
+        blockers: [],
+        limitations: [],
+        partialFailures: [],
+        contextQualitySummary: 'limited',
+        aiUsed: true,
+        createdAt: '2026-12-27T00:00:00Z',
+        updatedAt: '2026-12-27T00:00:00Z',
+      }),
+    );
+
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      imports: [PrReviewDashboardComponent],
+      providers: [
+        provideRouter([]),
+        {
+          provide: ActivatedRoute,
+          useValue: {
+            snapshot: {
+              paramMap: convertToParamMap({ prRevisionId: 'pr-rev-unscored' }),
+            },
+          },
+        },
+        {
+          provide: PrReviewApiService,
+          useValue: {
+            ...mockApi,
+            getReview: getReviewSpy,
+            listFeedback: () => of([]),
+          },
+        },
+      ],
+    });
+
+    const fixture = TestBed.createComponent(PrReviewDashboardComponent);
+    fixture.detectChanges();
+    const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
+    expect(text).toContain('Not scored');
+    expect(text).toContain('10% weight');
+    expect(text).toContain('Score Validity (10% of rubric evaluated; 45% threshold)');
+    expect(text).toContain('Evaluated · 40/100');
+    expect(text).not.toContain('Score40/100');
+    expect(text).not.toContain('null/100');
   });
 });

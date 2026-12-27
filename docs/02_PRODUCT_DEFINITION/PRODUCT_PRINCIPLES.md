@@ -80,7 +80,7 @@ Evaluation dimensions and findings must reflect checks and reasoning that actual
 
 ## 20. Uncertainty over false confidence
 
-When verification coverage or behavioral context is incomplete, the engine must surface `not_evaluated` / `partially_evaluated` status and recommend human review (`needs_review`) rather than issuing optimistic high scores or approvals.
+When verification coverage or behavioral context is incomplete, the engine must surface `not_evaluated` / `partially_evaluated` status and recommend human review (`needs_review`) rather than issuing optimistic high scores or approvals. Likewise, when evaluated rubric weight or execution verification is insufficient to form a valid aggregate score (such as only structural `change_risk` without execution checks), the overall score must explicitly report `Not scored` rather than presenting partial risk weight as overall code quality.
 
 ## 21. Behavioral impact over dependency proximity
 

@@ -250,7 +250,7 @@
                           [class.badge-warn]="review.recommendation === 'needs_review'"
                           [class.badge-danger]="review.recommendation === 'request_changes'"
                         >
-                          {{ review.score }}/100 · {{ review.recommendation }}
+                          {{ review.score !== null && review.changeSummary.scoreSummary?.scoreStatus !== 'not_scored' ? (review.score + '/100') : 'Not scored' }} · {{ review.recommendation }}
                         </span>
                         <button
                           type="button"

@@ -182,12 +182,13 @@ export class ReviewOrchestratorService {
       repositoryId: pullRequest.repositoryId,
       pullRequestId: pullRequest.id,
       commitSha: revision.headCommitSha,
-      summary: `Completed PR #${pullRequest.externalPrNumber} review (${decision.recommendation}, score ${decision.score}/100, ${decision.findings.length} findings).`,
+      summary: `Completed PR #${pullRequest.externalPrNumber} review (${decision.recommendation}, ${decision.score !== null ? `score ${decision.score}/100` : 'not scored'}, ${decision.findings.length} findings).`,
       metadata: {
         reviewId: persisted.id,
         prRevisionId: revision.id,
         recommendation: decision.recommendation,
         score: decision.score,
+        scoreStatus: decision.scoreSummary?.scoreStatus ?? (decision.score !== null ? 'scored' : 'not_scored'),
       },
     });
 

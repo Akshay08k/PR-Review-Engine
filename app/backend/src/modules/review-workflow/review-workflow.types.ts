@@ -27,7 +27,7 @@ export interface PersistedPrReviewRecord {
   status: ReviewRunStatus;
   contextSessionId: string | null;
   contextQuality: ContextQualityTier;
-  score: number;
+  score: number | null;
   recommendation: ReviewRecommendation;
   blockerOverrideApplied: boolean;
   changeSummary: ChangeSummary;

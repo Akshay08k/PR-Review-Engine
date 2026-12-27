@@ -225,10 +225,14 @@ export class PrReviewDashboardComponent implements OnInit {
       (f) => f.classification === 'potential_concern' && f.severity === 'critical',
     ).length;
 
+    const scoreText =
+      rev.score !== null && rev.changeSummary.scoreSummary?.scoreStatus !== 'not_scored'
+        ? `${rev.score}/100`
+        : 'not scored (insufficient rubric coverage)';
     const parts: string[] = [];
     if (rev.blockerOverrideApplied) {
       parts.push(
-        `Changes requested because ${rev.blockers.length} critical confirmed blocker(s) were verified and override the ${rev.score}/100 aggregate score.`,
+        `Changes requested because ${rev.blockers.length} critical confirmed blocker(s) were verified and override the ${scoreText} aggregate assessment.`,
       );
     } else if (highConfirmed > 0) {
       parts.push(
@@ -244,11 +248,11 @@ export class PrReviewDashboardComponent implements OnInit {
       );
     } else if (rev.recommendation === 'needs_review') {
       parts.push(
-        `Human review recommended based on ${rev.score}/100 score and identified concerns.`,
+        `Human review recommended based on ${scoreText} and identified concerns.`,
       );
     } else {
       parts.push(
-        `Score is ${rev.score}/100 with sufficient verification coverage and ${rev.findings.filter((f) => f.classification !== 'not_verifiable').length} actionable remark(s).`,
+        `Score is ${scoreText} with sufficient verification coverage and ${rev.findings.filter((f) => f.classification !== 'not_verifiable').length} actionable remark(s).`,
       );
     }
 
@@ -258,6 +262,24 @@ export class PrReviewDashboardComponent implements OnInit {
       );
     }
     return parts.join(' ');
+  }
+
+  get isOverallScored(): boolean {
+    const rev = this.review;
+    if (!rev || rev.score === null) return false;
+    return rev.changeSummary.scoreSummary?.scoreStatus !== 'not_scored';
+  }
+
+  get evaluatedWeightPercent(): number {
+    const ratio =
+      this.review?.changeSummary.scoreSummary?.evaluatedWeightRatio ?? 0;
+    return Math.round(ratio * 100);
+  }
+
+  get minimumWeightThresholdPercent(): number {
+    const threshold =
+      this.review?.changeSummary.scoreSummary?.minimumWeightThreshold ?? 0.45;
+    return Math.round(threshold * 100);
   }
 
   formatLabel(value: string): string {

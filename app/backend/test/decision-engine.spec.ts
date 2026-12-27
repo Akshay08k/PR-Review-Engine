@@ -1166,10 +1166,12 @@ describe('Phase 7 — Decision Engine Evaluation, Evidence & Blocker Override', 
     expect(testDim?.score).toBeNull();
     expect(techDim?.score).toBeNull();
 
-    // Deterministic findings survive partial AI failure and score is capped secondary
+    // Deterministic findings survive partial AI failure and overall score is not published (< 45% weight, no execution)
     expect(report.findings.some((f) => f.title.includes('console.log'))).toBe(true);
     expect(report.partialFailures.length).toBeGreaterThanOrEqual(1);
-    expect(report.score).toBeLessThanOrEqual(59);
+    expect(report.score).toBeNull();
+    expect(report.scoreSummary?.scoreStatus).toBe('not_scored');
+    expect(report.scoreSummary?.evaluatedWeightRatio).toBe(0.1);
     expect(report.recommendation).toBe('needs_review');
   });
 
@@ -1193,7 +1195,9 @@ describe('Phase 7 — Decision Engine Evaluation, Evidence & Blocker Override', 
     expect(report.evaluationCoverage.aiBehavioralReasoning).toBe(true);
     expect(report.evaluationCoverage.sufficientForApproval).toBe(false);
     expect(report.recommendation).toBe('needs_review');
-    expect(report.score).toBeLessThanOrEqual(74);
+    expect(report.score).toBeNull();
+    expect(report.scoreSummary?.scoreStatus).toBe('not_scored');
+    expect(report.scoreSummary?.evaluatedWeightRatio).toBe(0.35);
 
     const logicDim = report.dimensionAssessments.find(
       (d) => d.dimension === 'logic_behavior',
@@ -1406,9 +1410,10 @@ describe('Phase 7 — Decision Engine Evaluation, Evidence & Blocker Override', 
       aiBehavioralReasoningUsed: true,
     });
     expect(incompleteNoTests.evaluationCoverage.sufficientForApproval).toBe(false);
-    expect(incompleteNoTests.score).toBeLessThanOrEqual(74);
+    expect(incompleteNoTests.score).toBeNull();
+    expect(incompleteNoTests.scoreSummary.scoreStatus).toBe('not_scored');
     expect(incompleteNoTests.recommendation).toBe('needs_review');
-    expect(incompleteNoTests.scoreSummary.explanation).toContain('Secondary score');
+    expect(incompleteNoTests.scoreSummary.unscoredReason).toContain('Not scored');
 
     // Case 6: Score >= 95, No blocker, mandatory evidence satisfied -> eligible for approval
     const cleanApproved = scoreDecisionEvaluation({
@@ -1695,7 +1700,31 @@ describe('Phase 7 — Decision Engine Evaluation, Evidence & Blocker Override', 
           content: 'export function callIt() { return runService("1"); }',
         },
       ],
-      checkpoints: [],
+      checkpoints: [
+        {
+          batchIndex: 0,
+          filePaths: [
+            'src/resignation.repo.ts',
+            'src/resignation.controller.ts',
+            'src/resignation.service.ts',
+          ],
+          completedAt: '2026-12-27T00:00:00Z',
+          itemIds: ['diff-1', 'diff-2', 'caller-1'],
+          estimatedTokens: 110,
+        },
+        {
+          batchIndex: 1,
+          filePaths: [
+            'src/extra-1.ts',
+            'src/extra-2.ts',
+            'src/extra-3.ts',
+            'src/extra-4.ts',
+          ],
+          completedAt: '2026-12-27T00:00:00Z',
+          itemIds: ['extra-1', 'extra-2', 'extra-3', 'extra-4'],
+          estimatedTokens: 80,
+        },
+      ],
       stats: {
         totalTokens: 90,
         tokenBudget: 8000,
@@ -1756,7 +1785,7 @@ describe('Phase 7 — Decision Engine Evaluation, Evidence & Blocker Override', 
       isAvailable: () => true,
       reasonStructured: jest.fn(async (req: AiReasoningRequest) => {
         if (
-          req.systemPrompt.includes('principal software engineer reviewing PR changes')
+          req.systemPrompt.includes('senior software engineer analyzing a Pull Request')
         ) {
           return {
             provider: 'openai_compatible',
@@ -1921,7 +1950,31 @@ describe('Phase 7 — Decision Engine Evaluation, Evidence & Blocker Override', 
           content: 'export function callIt() { return runService("1"); }',
         },
       ],
-      checkpoints: [],
+      checkpoints: [
+        {
+          batchIndex: 0,
+          filePaths: [
+            'src/resignation.repo.ts',
+            'src/resignation.controller.ts',
+            'src/resignation.service.ts',
+          ],
+          completedAt: '2026-12-27T00:00:00Z',
+          itemIds: ['diff-1', 'diff-2', 'caller-1'],
+          estimatedTokens: 110,
+        },
+        {
+          batchIndex: 1,
+          filePaths: [
+            'src/extra-1.ts',
+            'src/extra-2.ts',
+            'src/extra-3.ts',
+            'src/extra-4.ts',
+          ],
+          completedAt: '2026-12-27T00:00:00Z',
+          itemIds: ['extra-1', 'extra-2', 'extra-3', 'extra-4'],
+          estimatedTokens: 80,
+        },
+      ],
       stats: {
         totalTokens: 90,
         tokenBudget: 8000,
@@ -1983,5 +2036,538 @@ describe('Phase 7 — Decision Engine Evaluation, Evidence & Blocker Override', 
     expect(run2.findings.map((f) => f.title)).toEqual(
       run1.findings.map((f) => f.title),
     );
+  });
+
+  it('S3: tracks all 4 risk-hypothesis resolution states with symbol/evidence/finding traceability, rollover continuity, and repeated-run consistency', async () => {
+    const { BehavioralReasoningService } = await import(
+      '../src/modules/decision-engine/behavioral-reasoning.service'
+    );
+    const seenPassPrompts: string[] = [];
+
+    const ai = {
+      isAvailable: () => true,
+      reasonStructured: jest.fn(async (req: AiReasoningRequest) => {
+        seenPassPrompts.push(req.userPrompt);
+        if (
+          req.systemPrompt.includes('senior software engineer analyzing a Pull Request')
+        ) {
+          return {
+            provider: 'openai_compatible',
+            model: 'mock-s3',
+            data: {
+              technicalSummary: 'Updates ResignationController and repository queries.',
+              inferredIntent: 'Enable dynamic resignation workflow.',
+              intentAlignment: 'aligned',
+              intentAlignmentRationale: 'Matches diff.',
+              modifiedContracts: [
+                {
+                  area: 'api',
+                  name: 'ResignationController',
+                  changeSummary: 'Opens GetTeamResignations to Manager role',
+                  filePaths: ['src/resignation.controller.ts'],
+                },
+              ],
+              importantChanges: [],
+              riskHypotheses: [
+                'GetByEmployeeIdAsync ordering tie-breaker returns stale record on same-day requests',
+                'Employee lookup validates ownership properly for employee callers',
+                'Concurrent withdrawal update lacks optimistic concurrency check',
+                'Omitted migration rollback impact',
+                'Bogus rejection citing nonexistent file',
+              ],
+              knowledgeGaps: [],
+            },
+          };
+        }
+
+        // Behavioral Pass A & Pass B across windows
+        if (req.systemPrompt.includes('security, and data-integrity')) {
+          if (req.userPrompt.includes('Window 1/2')) {
+            return {
+              provider: 'openai_compatible',
+              model: 'mock-s3',
+              data: {
+                findings: [
+                  {
+                    focusArea: 'data_integrity',
+                    dimension: 'logic_behavior',
+                    severity: 'medium',
+                    confidence: 'high',
+                    hypothesisIds: ['RH-1'],
+                    title: 'OrderByDescending without ThenByDescending on CreatedAt',
+                    description: 'Same-day resignation rows lack deterministic tie-breaker.',
+                    whyItMatters: 'Old status may be returned.',
+                    suggestedFix: 'Add .ThenByDescending(r => r.Id).',
+                    verificationQuestion: 'Can two records share CreatedAt?',
+                    filePath: 'src/resignation.repo.ts',
+                    startLine: 2,
+                    symbolName: 'GetByEmployeeIdAsync',
+                    explanation: 'Uses OrderByDescending(CreatedAt) only.',
+                  },
+                ],
+                hypothesisResolutions: [
+                  {
+                    hypothesisId: 'RH-1',
+                    state: 'confirmed',
+                    confidence: 'high',
+                    filePath: 'src/resignation.repo.ts',
+                    startLine: 2,
+                    symbolName: 'GetByEmployeeIdAsync',
+                    explanation: 'Source uses single OrderByDescending without secondary key.',
+                  },
+                  {
+                    hypothesisId: 'RH-2',
+                    state: 'rejected_with_evidence',
+                    confidence: 'high',
+                    filePath: 'src/resignation.controller.ts',
+                    startLine: 3,
+                    symbolName: 'GetMyResignations',
+                    explanation: 'Verified claim comparison User.FindFirst("employeeId") enforces ownership.',
+                  },
+                  {
+                    hypothesisId: 'RH-5',
+                    state: 'rejected_with_evidence',
+                    confidence: 'high',
+                    filePath: 'src/nonexistent.ts',
+                    explanation: 'Invalid file claim must be downgraded to uncertain.',
+                  },
+                ],
+              },
+            };
+          }
+          // Window 2/2 retains Window 1 findings & resolves RH-3 as uncertain (RH-4 intentionally omitted -> not_evaluated)
+          return {
+            provider: 'openai_compatible',
+            model: 'mock-s3',
+            data: {
+              findings: [],
+              hypothesisResolutions: [
+                {
+                  hypothesisId: 'RH-3',
+                  state: 'uncertain',
+                  confidence: 'low',
+                  filePath: 'src/extra-4.ts',
+                  explanation: 'Optimistic concurrency token configuration is external.',
+                  verificationQuestion: 'Is EF Core RowVersion configured on entity?',
+                },
+              ],
+            },
+          };
+        }
+
+        // Pass B returns empty extra findings
+        return {
+          provider: 'openai_compatible',
+          model: 'mock-s3',
+          data: { findings: [], hypothesisResolutions: [] },
+        };
+      }),
+    } as unknown as AiService;
+
+    // 7 items triggers 2 rollover windows (partitionBundleByBatches(..., 6))
+    const items = [
+      {
+        id: 'diff-1',
+        sourceType: 'pr_diff' as const,
+        sourceId: 'src/resignation.repo.ts',
+        filePath: 'src/resignation.repo.ts',
+        batchIndex: 0,
+        explicitOrInferred: 'explicit' as const,
+        retrievalReason: 'Changed',
+        commitSha: 's3sha1',
+        reliability: 'high' as const,
+        priorityScore: 100,
+        estimatedTokens: 40,
+        content: '@@ -1,3 +1,3 @@\n+GetByEmployeeIdAsync()',
+      },
+      {
+        id: 'diff-2',
+        sourceType: 'changed_file' as const,
+        sourceId: 'src/resignation.controller.ts',
+        filePath: 'src/resignation.controller.ts',
+        batchIndex: 0,
+        explicitOrInferred: 'explicit' as const,
+        retrievalReason: 'Changed',
+        commitSha: 's3sha1',
+        reliability: 'high' as const,
+        priorityScore: 95,
+        estimatedTokens: 40,
+        content: 'export class ResignationController {}',
+      },
+      {
+        id: 'caller-1',
+        sourceType: 'caller' as const,
+        sourceId: 'src/resignation.service.ts',
+        filePath: 'src/resignation.service.ts',
+        batchIndex: 0,
+        explicitOrInferred: 'explicit' as const,
+        retrievalReason: 'Caller',
+        commitSha: 's3sha1',
+        reliability: 'high' as const,
+        priorityScore: 90,
+        estimatedTokens: 30,
+        content: 'const x = repo.GetByEmployeeIdAsync(id);',
+      },
+      ...Array.from({ length: 4 }, (_, i) => ({
+        id: `extra-${i + 1}`,
+        sourceType: 'changed_file' as const,
+        sourceId: `src/extra-${i + 1}.ts`,
+        filePath: `src/extra-${i + 1}.ts`,
+        batchIndex: 1,
+        explicitOrInferred: 'explicit' as const,
+        retrievalReason: 'Extra context',
+        commitSha: 's3sha1',
+        reliability: 'medium' as const,
+        priorityScore: 50,
+        estimatedTokens: 20,
+        content: `export const extra${i + 1} = ${i + 1};`,
+      })),
+    ];
+
+    const bundle: PreparedContextBundle = {
+      sessionId: 'sess-s3',
+      prRevisionId: 'rev-s3',
+      repositoryId: 'repo-s3',
+      headCommitSha: 's3sha1',
+      contextQuality: 'limited',
+      limitations: [],
+      items,
+      checkpoints: [
+        {
+          batchIndex: 0,
+          filePaths: [
+            'src/resignation.repo.ts',
+            'src/resignation.controller.ts',
+            'src/resignation.service.ts',
+          ],
+          completedAt: '2026-12-27T00:00:00Z',
+          itemIds: ['diff-1', 'diff-2', 'caller-1'],
+          estimatedTokens: 110,
+        },
+        {
+          batchIndex: 1,
+          filePaths: [
+            'src/extra-1.ts',
+            'src/extra-2.ts',
+            'src/extra-3.ts',
+            'src/extra-4.ts',
+          ],
+          completedAt: '2026-12-27T00:00:00Z',
+          itemIds: ['extra-1', 'extra-2', 'extra-3', 'extra-4'],
+          estimatedTokens: 80,
+        },
+      ],
+      stats: {
+        totalTokens: 220,
+        tokenBudget: 24000,
+        droppedItemsCount: 0,
+        batchCount: 2,
+        cacheHits: 0,
+        cacheMisses: 7,
+      },
+    };
+
+    const impactReport = {
+      repositoryId: 'repo-s3',
+      headCommitSha: 's3sha1',
+      maxDepth: 2,
+      changedFiles: ['src/resignation.repo.ts', 'src/resignation.controller.ts'],
+      changedSymbols: ['GetByEmployeeIdAsync', 'GetMyResignations'],
+      impactedItems: [
+        {
+          filePath: 'src/resignation.service.ts',
+          component: 'service',
+          impactScore: 88,
+          impactLevel: 'high' as const,
+          distance: 1,
+          isTestFile: false,
+          reasons: ['direct_caller' as const],
+          evidence: [
+            {
+              sourceFilePath: 'src/resignation.service.ts',
+              targetFilePath: 'src/resignation.repo.ts',
+              line: 10,
+              relationship: 'symbol_call' as const,
+              symbolOrSource: 'GetByEmployeeIdAsync',
+              explanation: 'Calls GetByEmployeeIdAsync',
+            },
+          ],
+          explanation: 'Calls GetByEmployeeIdAsync',
+        },
+      ],
+      impactedTests: [],
+      affectedComponents: ['repo', 'service'],
+      summary: {
+        changedFilesCount: 2,
+        impactedFilesCount: 1,
+        impactedTestsCount: 0,
+        affectedComponentsCount: 2,
+        highImpactCount: 1,
+        mediumImpactCount: 0,
+        lowImpactCount: 0,
+      },
+    };
+
+    const service = new DecisionEngineService(
+      ai,
+      {} as ContextEngineService,
+      {} as ImpactAnalysisService,
+      undefined,
+      new ChangeUnderstandingService(ai),
+      new BehavioralReasoningService(ai),
+    );
+
+    const run1 = await service.evaluate({ contextBundle: bundle, impactReport });
+    const run2 = await service.evaluate({ contextBundle: bundle, impactReport });
+
+    // Window 2 received continuity recap of Window 1 findings & resolved hypotheses
+    expect(
+      seenPassPrompts.some((p) =>
+        p.includes('Previously resolved hypotheses: RH-1:confirmed'),
+      ),
+    ).toBe(true);
+
+    // Every risk hypothesis has an explicit resolution state
+    const resolutions = run1.riskHypothesisResolutions ?? [];
+    expect(resolutions).toHaveLength(5);
+    expect(run1.changeSummary.riskHypothesisResolutions).toHaveLength(5);
+
+    const rh1 = resolutions.find((r) => r.hypothesisId === 'RH-1')!;
+    const rh2 = resolutions.find((r) => r.hypothesisId === 'RH-2')!;
+    const rh3 = resolutions.find((r) => r.hypothesisId === 'RH-3')!;
+    const rh4 = resolutions.find((r) => r.hypothesisId === 'RH-4')!;
+    const rh5 = resolutions.find((r) => r.hypothesisId === 'RH-5')!;
+
+    // Confirmed + traceability links + confidence vs severity independence
+    expect(rh1.state).toBe('confirmed');
+    expect(rh1.confidence).toBe('high'); // confidence on hypothesis is high while finding severity is medium
+    expect(rh1.changedSymbols).toContain('GetByEmployeeIdAsync');
+    expect(rh1.impactedSymbols).toContain('GetByEmployeeIdAsync');
+    expect(rh1.resultingFindingIds).toHaveLength(1);
+    expect(rh1.evidenceReferences[0]?.filePath).toBe('src/resignation.repo.ts');
+    expect(rh1.verificationQuestions).toContain('Can two records share CreatedAt?');
+    expect(
+      run1.findings.find((f) => f.id === rh1.resultingFindingIds[0])?.severity,
+    ).toBe('medium');
+
+    // Rejected with evidence
+    expect(rh2.state).toBe('rejected_with_evidence');
+    expect(rh2.confidence).toBe('high');
+    expect(rh2.evidenceReferences[0]?.filePath).toBe(
+      'src/resignation.controller.ts',
+    );
+    expect(rh2.changedSymbols).toContain('GetMyResignations');
+
+    // Uncertain + verification question preserved
+    expect(rh3.state).toBe('uncertain');
+    expect(rh3.verificationQuestions).toContain(
+      'Is EF Core RowVersion configured on entity?',
+    );
+
+    // Omitted hypothesis surfaces explicitly as not_evaluated + limitation disclosed
+    expect(rh4.state).toBe('not_evaluated');
+    expect(rh4.confidence).toBe('low');
+    expect(
+      run1.limitations.some((l) => l.includes('RH-4')),
+    ).toBe(true);
+
+    // Rejection citing nonexistent file downgraded to uncertain
+    expect(rh5.state).toBe('uncertain');
+    expect(rh5.confidence).toBe('low');
+    expect(rh5.evidenceReferences).toHaveLength(0);
+
+    // Repeated-run comparison produces identical resolutions & findings
+    expect(run2.riskHypothesisResolutions).toEqual(
+      run1.riskHypothesisResolutions,
+    );
+    expect(run2.findings.map((f) => f.id)).toEqual(
+      run1.findings.map((f) => f.id),
+    );
+  });
+
+  it('S1-Score-Semantics: enforces 45% rubric weight validity threshold, separates code score from verification coverage, and prevents AI dimension-routing score swings', async () => {
+    const { scoreDecisionEvaluation, MINIMUM_SCORE_WEIGHT_THRESHOLD } =
+      await import('../src/modules/decision-engine/scoring-model');
+
+    expect(MINIMUM_SCORE_WEIGHT_THRESHOLD).toBe(0.45);
+    const baseBundle = makeBundle();
+
+    const highImpactReport = {
+      repositoryId: 'repo-1',
+      headCommitSha: 'abcdef1234567',
+      maxDepth: 2,
+      changedFiles: ['src/a.ts'],
+      changedSymbols: ['fnA'],
+      impactedItems: [],
+      impactedTests: [],
+      affectedComponents: ['core', 'api'],
+      summary: {
+        changedFilesCount: 1,
+        impactedFilesCount: 10,
+        impactedTestsCount: 0,
+        affectedComponentsCount: 2,
+        highImpactCount: 9,
+        mediumImpactCount: 1,
+        lowImpactCount: 0,
+      },
+    };
+
+    // 1. 10% evaluated weight with change_risk = 40 -> overall score not published
+    const tenPctRisk40 = scoreDecisionEvaluation({
+      findings: [],
+      contextBundle: baseBundle,
+      impactReport: highImpactReport,
+      aiChangeSummaryUsed: true,
+      aiBehavioralReasoningUsed: true,
+    });
+    expect(tenPctRisk40.scoreSummary.evaluatedWeightRatio).toBe(0.1);
+    expect(tenPctRisk40.scoreSummary.scoreStatus).toBe('not_scored');
+    expect(tenPctRisk40.score).toBeNull();
+    expect(
+      tenPctRisk40.dimensionAssessments.find((d) => d.dimension === 'change_risk')
+        ?.score,
+    ).toBe(40);
+    expect(tenPctRisk40.recommendation).toBe('needs_review');
+
+    // 2. 10% evaluated weight with change_risk = 100 -> overall score still not published
+    const tenPctRisk100 = scoreDecisionEvaluation({
+      findings: [],
+      contextBundle: baseBundle,
+      aiChangeSummaryUsed: true,
+      aiBehavioralReasoningUsed: true,
+    });
+    expect(tenPctRisk100.scoreSummary.evaluatedWeightRatio).toBe(0.1);
+    expect(tenPctRisk100.scoreSummary.scoreStatus).toBe('not_scored');
+    expect(tenPctRisk100.score).toBeNull();
+    expect(
+      tenPctRisk100.dimensionAssessments.find((d) => d.dimension === 'change_risk')
+        ?.score,
+    ).toBe(100);
+    expect(tenPctRisk100.recommendation).toBe('needs_review');
+
+    // 3. Sufficient evaluated weight (>= 45% + execution) -> published score; capped at 74 without tests
+    const sufficientNoTests = scoreDecisionEvaluation({
+      findings: [],
+      contextBundle: baseBundle,
+      deterministicChecks: [
+        { name: 'build', category: 'build', passed: true, summary: 'Built' },
+        { name: 'lint', category: 'lint', passed: true, summary: 'Clean' },
+      ],
+      aiChangeSummaryUsed: true,
+      aiBehavioralReasoningUsed: true,
+    });
+    expect(sufficientNoTests.scoreSummary.evaluatedWeightRatio).toBe(0.5); // tech 0.25 + quality 0.15 + risk 0.10
+    expect(sufficientNoTests.scoreSummary.scoreStatus).toBe('scored');
+    expect(sufficientNoTests.score).toBe(74); // capped at 74 because sufficientForApproval=false
+    expect(sufficientNoTests.evaluationCoverage.test).toBe(false);
+    expect(sufficientNoTests.evaluationCoverage.testExecutionState).toBe('not_executed');
+    expect(sufficientNoTests.recommendation).toBe('needs_review');
+
+    // 4 & 5 & 6 & 7: Findings in null dimensions remain visible and drive recommendation gates independently of composite score
+    const confirmedCriticalOnNullDim = scoreDecisionEvaluation({
+      findings: [
+        {
+          id: 'det-secret:a.ts:5',
+          dimension: 'technical_correctness',
+          classification: 'confirmed_finding',
+          severity: 'critical',
+          confidence: 'high',
+          title: 'Confirmed hardcoded secret',
+          description: 'API key committed',
+          whyItMatters: 'Credential compromise',
+          evidence: [],
+          origin: 'deterministic',
+        },
+      ],
+      contextBundle: baseBundle,
+    });
+    expect(confirmedCriticalOnNullDim.score).toBeNull();
+    expect(confirmedCriticalOnNullDim.blockerOverrideApplied).toBe(true);
+    expect(confirmedCriticalOnNullDim.recommendation).toBe('request_changes');
+    expect(
+      confirmedCriticalOnNullDim.dimensionAssessments.find(
+        (d) => d.dimension === 'technical_correctness',
+      )?.rationale,
+    ).toContain('1 concern(s)');
+
+    const unresolvedCriticalOnNullDim = scoreDecisionEvaluation({
+      findings: [
+        {
+          id: 'ai:crit:1',
+          dimension: 'logic_behavior',
+          classification: 'potential_concern',
+          severity: 'critical',
+          confidence: 'high',
+          title: 'Possible auth bypass',
+          description: 'Needs check',
+          whyItMatters: 'Security',
+          evidence: [],
+          origin: 'ai_reasoned',
+        },
+      ],
+      contextBundle: baseBundle,
+      deterministicChecks: [
+        { name: 'build', category: 'build', passed: true, summary: 'Built' },
+        { name: 'lint', category: 'lint', passed: true, summary: 'Clean' },
+        { name: 'test', category: 'test', passed: true, summary: 'Passed' },
+      ],
+      aiChangeSummaryUsed: true,
+      aiBehavioralReasoningUsed: true,
+    });
+    expect(unresolvedCriticalOnNullDim.recommendation).toBe('needs_review');
+
+    // 8. AI dimension-routing variation (change_risk vs technical_correctness) cannot swing overall composite score
+    const routedToRisk = scoreDecisionEvaluation({
+      findings: [
+        {
+          id: 'ai:var:1',
+          dimension: 'change_risk',
+          classification: 'potential_concern',
+          severity: 'medium',
+          confidence: 'medium',
+          title: 'Date conversion check',
+          description: 'Client date shift',
+          whyItMatters: 'Off-by-one day',
+          evidence: [],
+          origin: 'ai_reasoned',
+        },
+      ],
+      contextBundle: baseBundle,
+      impactReport: highImpactReport,
+      aiChangeSummaryUsed: true,
+      aiBehavioralReasoningUsed: true,
+    });
+    const routedToTech = scoreDecisionEvaluation({
+      findings: [
+        {
+          id: 'ai:var:1',
+          dimension: 'technical_correctness',
+          classification: 'potential_concern',
+          severity: 'medium',
+          confidence: 'medium',
+          title: 'Date conversion check',
+          description: 'Client date shift',
+          whyItMatters: 'Off-by-one day',
+          evidence: [],
+          origin: 'ai_reasoned',
+        },
+      ],
+      contextBundle: baseBundle,
+      impactReport: highImpactReport,
+      aiChangeSummaryUsed: true,
+      aiBehavioralReasoningUsed: true,
+    });
+    expect(routedToRisk.score).toBeNull();
+    expect(routedToTech.score).toBeNull();
+    expect(routedToRisk.recommendation).toBe('needs_review');
+    expect(routedToTech.recommendation).toBe('needs_review');
+    expect(
+      routedToRisk.dimensionAssessments.find((d) => d.dimension === 'change_risk')
+        ?.score,
+    ).toBe(30);
+    expect(
+      routedToTech.dimensionAssessments.find((d) => d.dimension === 'change_risk')
+        ?.score,
+    ).toBe(40);
   });
 });
