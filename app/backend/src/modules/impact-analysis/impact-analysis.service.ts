@@ -2,6 +2,11 @@ import { HttpStatus, Injectable } from '@nestjs/common';
 import * as path from 'node:path';
 import { AppError } from '../../infrastructure/errors/app.error';
 import { PrIntegrationRepository } from '../pr-integration/pr-integration.repository';
+import {
+  IndexedImportRecord,
+  IndexedReferenceRecord,
+  IndexedSymbolRecord,
+} from '../repository-intelligence/knowledge/knowledge.types';
 import { RepositoryKnowledgeService } from '../repository-intelligence/knowledge/repository-knowledge.service';
 import { RepositoryIntelligenceService } from '../repository-intelligence/repository-intelligence.service';
 import {
@@ -14,6 +19,9 @@ import {
 import {
   buildImpactExplanation,
   extractComponentName,
+  extractDomainFileTokens,
+  isCallerLinkedToChangedFiles,
+  isGenericIdentifier,
   isTestFilePath,
   scoreImpactCandidate,
 } from './impact-ranker';
@@ -100,26 +108,82 @@ export class ImpactAnalysisService {
     await this.knowledge.indexRevision(input.repositoryId, input.commitSha);
 
     const changedFileSet = new Set(input.changedFilePaths);
+    const allIndexedSymbols = await this.knowledge.searchSymbols(
+      input.repositoryId,
+      input.commitSha,
+      '',
+      undefined,
+      500,
+    );
+    const changedFileSymbols: IndexedSymbolRecord[] = allIndexedSymbols.filter(
+      (sym) => changedFileSet.has(sym.filePath),
+    );
+    const symbolMetaByName = new Map<string, IndexedSymbolRecord>();
+    const changedContainerSymbols = new Set<string>();
+    const changedDomainTokens = new Set<string>();
+
+    for (const sym of changedFileSymbols) {
+      symbolMetaByName.set(sym.name, sym);
+      if (
+        (sym.kind === 'class' || sym.kind === 'interface' || sym.kind === 'type') &&
+        !isGenericIdentifier(sym.name)
+      ) {
+        changedContainerSymbols.add(sym.name.toLowerCase());
+        changedContainerSymbols.add(`i${sym.name.toLowerCase()}`);
+      }
+      if (sym.containerName && !isGenericIdentifier(sym.containerName)) {
+        changedContainerSymbols.add(sym.containerName.toLowerCase());
+        changedContainerSymbols.add(`i${sym.containerName.toLowerCase()}`);
+      }
+    }
+    for (const fPath of input.changedFilePaths) {
+      for (const tok of extractDomainFileTokens(fPath)) {
+        changedDomainTokens.add(tok);
+      }
+    }
+
     const changedSymbols = [...(input.changedSymbolNames ?? [])];
 
     // If no symbol names were supplied, discover symbols defined in the changed files
     if (changedSymbols.length === 0 && input.changedFilePaths.length > 0) {
-      const allSymbols = await this.knowledge.searchSymbols(
-        input.repositoryId,
-        input.commitSha,
-        '',
-        undefined,
-        200,
-      );
-      for (const sym of allSymbols) {
-        if (
-          changedFileSet.has(sym.filePath) &&
-          !changedSymbols.includes(sym.name)
-        ) {
+      for (const sym of changedFileSymbols) {
+        if (!changedSymbols.includes(sym.name)) {
           changedSymbols.push(sym.name);
         }
       }
     }
+
+    // Collect direct importers of changed files for high-precision caller corroboration
+    const directImportingFiles = new Set<string>();
+    for (const fPath of input.changedFilePaths) {
+      const revDeps = await this.knowledge.findReverseDependents(
+        input.repositoryId,
+        input.commitSha,
+        fPath,
+        100,
+      );
+      for (const imp of revDeps.importingFiles) {
+        directImportingFiles.add(imp.sourceFilePath);
+      }
+    }
+
+    const calleesCache = new Map<
+      string,
+      { imports: IndexedImportRecord[]; references: IndexedReferenceRecord[] }
+    >();
+    const getCalleesForFile = async (sourceFilePath: string) => {
+      let cached = calleesCache.get(sourceFilePath);
+      if (!cached) {
+        cached = await this.knowledge.findCallees(
+          input.repositoryId,
+          input.commitSha,
+          sourceFilePath,
+          100,
+        );
+        calleesCache.set(sourceFilePath, cached);
+      }
+      return cached;
+    };
 
     const candidates = new Map<string, CandidateState>();
 
@@ -169,8 +233,9 @@ export class ImpactAnalysisService {
       }
     };
 
-    // 1. Direct symbol callers from Repository Intelligence
+    // 1. Direct symbol callers from Repository Intelligence (filtered against generic name collisions)
     for (const symbolName of changedSymbols) {
+      const symMeta = symbolMetaByName.get(symbolName);
       const callers = await this.knowledge.findCallers(
         input.repositoryId,
         input.commitSha,
@@ -181,9 +246,30 @@ export class ImpactAnalysisService {
         if (changedFileSet.has(caller.sourceFilePath)) {
           continue;
         }
+        const callerCallees = caller.targetFilePath
+          ? { imports: [], references: [] }
+          : await getCalleesForFile(caller.sourceFilePath);
+
+        if (
+          !isCallerLinkedToChangedFiles({
+            caller,
+            symbolName,
+            symbolKind: symMeta?.kind,
+            containerName: symMeta?.containerName,
+            changedFileSet,
+            directImportingFiles,
+            changedDomainTokens,
+            changedContainerSymbols,
+            callerFileImports: callerCallees.imports,
+            callerFileReferences: callerCallees.references,
+          })
+        ) {
+          continue;
+        }
+
         recordCandidate(caller.sourceFilePath, 1, 'direct_caller', {
           sourceFilePath: caller.sourceFilePath,
-          targetFilePath: caller.targetFilePath ?? input.changedFilePaths[0] ?? '',
+          targetFilePath: caller.targetFilePath ?? symMeta?.filePath ?? input.changedFilePaths[0] ?? '',
           line: caller.line,
           relationship: caller.targetSymbol ? 'semantic_reference' : 'symbol_call',
           symbolOrSource: caller.targetSymbol ?? caller.symbolName,

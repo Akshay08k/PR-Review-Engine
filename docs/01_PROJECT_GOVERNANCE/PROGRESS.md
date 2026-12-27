@@ -7,8 +7,8 @@
 **Stage:** Product-Alignment Implementation (`Build → Observe → Evaluate → Refine → Integrate`)  
 **Historical Implementation Baseline:** `Phase 0`–`Phase 11` are `Verified` (`docs/DEVELOPMENT_ROADMAP.md`; notably `Phase 1` Repository Intelligence Foundation and `Phase 2` Code Understanding are `Verified`, through `Phase 11` Security & Reliability; `Phase 12` is `Ready`). The application has a functioning end-to-end persistence, Git diff, syntax-indexing, workflow, and UI baseline.  
 **Product Reality Review (`2026-12-25`):** Audit documented in `docs/PRODUCT_REALITY_REVIEW.md` identified major intelligence, AI change-understanding, high-signal context, evidence-verification, and scoring-honesty gaps.  
-**Active Track (`docs/PRODUCT_ALIGNMENT_ROADMAP.md`):** `Product-Alignment Track` (`A1`, `A2` are `Verified`)  
-**Next Active Milestone:** `A3 — High-Signal Context Assembly` (`Ready` — implementation `Not Started`)  
+**Active Track (`docs/PRODUCT_ALIGNMENT_ROADMAP.md`):** `Product-Alignment Track` (`A1`, `A2`, `A3` are `Verified`)  
+**Next Active Milestone:** `A4 — Deep Behavioral Reasoning & Suggested Fixes` (`Ready` — implementation `Not Started`)  
 **Last updated:** 2026-12-27
 
 ---
@@ -46,9 +46,9 @@
 
 - **Historical foundational status (Phases 0–11):** Application code (`app/backend/`, `app/frontend/`), migrations (`001`–`009`), and tests (`21/21` Jest suites, Angular Karma/Jasmine `3/3`) are verified as technical baseline.
 - **Product-Alignment Track (`docs/PRODUCT_ALIGNMENT_ROADMAP.md`):**
-  - **Completed:** `A1 — Epistemic Honesty & Graceful Degradation` (`Verified`), `A2 — AI-Powered Change Understanding` (`Verified`)
-  - **Next active milestone:** `A3 — High-Signal Context Assembly` (`Ready`; `Not Started`)
-  - **Upcoming alignment milestones:** `A4`–`A6` (`Not Started`)
+  - **Completed:** `A1` (`Verified`), `A2` (`Verified`), `A3 — High-Signal Context Assembly` (`Verified`)
+  - **Next active milestone:** `A4 — Deep Behavioral Reasoning & Suggested Fixes` (`Ready`; `Not Started`)
+  - **Upcoming alignment milestones:** `A5`, `A6` (`Not Started`)
   - **Deferred infrastructure/scale phases:** `Phase 12 — Performance and Scalability` (`Ready` in `docs/DEVELOPMENT_ROADMAP.md`), `Phase 13 — Release and Deployment` (`Not Started`)
 - **Audited baseline limitations (`docs/PRODUCT_REALITY_REVIEW.md`):**
   - Foundational modules work technically, but AI is disabled by default (`AI_PROVIDER=none`), change understanding/suggested fixes are missing, `100/100` defaults inflate unverified dimensions (`HRMS PR #1` scored `91/100 Approve With Comments` with zero tests/AI), AI findings lack line/snippet verification, and dependency proximity is conflated with behavioral impact.
@@ -94,6 +94,17 @@
 ---
 
 ## Update log
+
+### 2026-12-27 — Milestone A3 Verified (`High-Signal Context Assembly`)
+
+- **Discussed / Worked on:** Implemented Milestone `A3` across `ContextEngine` (`context-slicer.ts`, `context-budget.ts`, `context-engine.service.ts`), `ImpactAnalysis` (`impact-ranker.ts`, `impact-analysis.service.ts`), multi-batch rollover AI consumption (`ChangeUnderstandingService`, `DecisionEngineService`), and `JobsRepository` clock-skew retry timing.
+- **Implemented / Verified:**
+  - Replaced arbitrary top-of-file truncation with hunk-centered enclosing-symbol slicing (`sliceChangedFileContext`), call-site slicing (`sliceAroundLines`), cross-layer API/DTO contract matching (`extractContractSignals` + `ripgrep`), `file_context_v2` 64KB caching, symbol+filename test discovery, and proportional multi-batch seeding + `partitionBundleByBatches` rollover loops.
+  - Added shared `isCallerLinkedToChangedFiles` & `isGenericIdentifier` filtering eliminating cross-module method/type collisions (`Status`, `ToDto`, `GetAllAsync`, `GetByEmployeeIdAsync`).
+  - Backend `tsc --noEmit`, `eslint`, `nest build`, and Jest (`21/21` suites, `48/48` tests) passed against live PostgreSQL (`pr-review-worker` paused during DB tests).
+  - Live `HRMS PR #1` (`9cf971834d`) verification: `19,860/24,000` tokens (`0` dropped items), retrieved `CreateResignationDto.cs`, `UpdateResignationDto.cs`, `IResignationRepository.cs`, and all 5 `Resignation*` handlers; impacted files dropped cleanly from `27` noisy files (`26` high-impact) to `10` verified domain/importer files; review completed with `aiUsed: true`, `91/100 needs_review`.
+  - Marked `Milestone A3` as `Verified` and `Milestone A4 — Deep Behavioral Reasoning & Suggested Fixes` as `Ready` (`Not Started`).
+- **Next:** Await approval to begin **Milestone A4 (`Deep Behavioral Reasoning & Suggested Fixes`)**.
 
 ### 2026-12-27 — Milestone A2 Verified (`AI-Powered Change Understanding`)
 

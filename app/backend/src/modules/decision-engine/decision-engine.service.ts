@@ -2,6 +2,7 @@ import { Injectable, Optional } from '@nestjs/common';
 import { z } from 'zod';
 import { AiService } from '../../infrastructure/ai/ai.service';
 import { AppError } from '../../infrastructure/errors/app.error';
+import { partitionBundleByBatches } from '../context-engine/context-budget';
 import { ContextEngineService } from '../context-engine/context-engine.service';
 import { PreparedContextBundle } from '../context-engine/context-engine.types';
 import {
@@ -209,14 +210,6 @@ export class DecisionEngineService {
         .filter((p): p is string => Boolean(p)),
     );
 
-    const contextPreview = bundle.items
-      .slice(0, 15)
-      .map(
-        (item) =>
-          `[${item.sourceType}] ${item.filePath ?? item.sourceId} (${item.retrievalReason})\n${item.content.slice(0, 1500)}`,
-      )
-      .join('\n---\n');
-
     const understandingSection = understanding
       ? [
           `Technical Summary: ${understanding.technicalSummary}`,
@@ -225,29 +218,78 @@ export class DecisionEngineService {
         ].join('\n')
       : '';
 
-    try {
-      const result = await this.ai.reasonStructured(
-        {
-          systemPrompt: [
-            'You are a careful code reviewer.',
-            'Return strict JSON matching: { "findings": [{ "dimension": "technical_correctness"|"logic_behavior"|"code_quality"|"test_confidence"|"business_compliance"|"change_risk", "severity": "high"|"medium"|"low"|"info", "confidence": "high"|"medium"|"low", "title": string, "description": string, "whyItMatters": string, "filePath": string, "startLine": number (positive integer, omit if unknown), "explanation": string }] }.',
-            'Only cite filePaths present in the supplied context. Do not invent build/test results.',
-          ].join(' '),
-          userPrompt: [
-            `Context quality: ${bundle.contextQuality}`,
-            `Limitations: ${bundle.limitations.join('; ')}`,
-            understandingSection,
-            `Context items:\n${contextPreview}`,
-          ]
-            .filter(Boolean)
-            .join('\n\n'),
-          maxTokens: 1600,
-          responseFormat: 'json_object',
-        },
-        aiFindingsResponseSchema,
-      );
+    const windows = partitionBundleByBatches(bundle, 6);
+    const collectedFindings: ReviewFinding[] = [];
+    let anySucceeded = false;
 
-      if (!result) {
+    try {
+      for (const window of windows) {
+        const contextPreview = window.items
+          .slice(0, 24)
+          .map(
+            (item) =>
+              `[${item.sourceType}] ${item.filePath ?? item.sourceId} (${item.retrievalReason})\n${item.content.slice(0, 2800)}`,
+          )
+          .join('\n---\n');
+
+        const windowHeader =
+          windows.length > 1
+            ? `Batch Window ${window.windowIndex + 1}/${windows.length} (batches ${window.batchIndices.join(', ')})`
+            : '';
+
+        const result = await this.ai.reasonStructured(
+          {
+            systemPrompt: [
+              'You are a careful code reviewer.',
+              'Return strict JSON matching: { "findings": [{ "dimension": "technical_correctness"|"logic_behavior"|"code_quality"|"test_confidence"|"business_compliance"|"change_risk", "severity": "high"|"medium"|"low"|"info", "confidence": "high"|"medium"|"low", "title": string, "description": string, "whyItMatters": string, "filePath": string, "startLine": number (positive integer, omit if unknown), "explanation": string }] }.',
+              'Only cite filePaths present in the supplied context. Do not invent build/test results.',
+            ].join(' '),
+            userPrompt: [
+              `Context quality: ${bundle.contextQuality}`,
+              `Limitations: ${bundle.limitations.join('; ')}`,
+              windowHeader,
+              understandingSection,
+              `Context items:\n${contextPreview}`,
+            ]
+              .filter(Boolean)
+              .join('\n\n'),
+            maxTokens: 1600,
+            responseFormat: 'json_object',
+          },
+          aiFindingsResponseSchema,
+        );
+
+        if (!result) {
+          continue;
+        }
+        anySucceeded = true;
+
+        const validated: ReviewFinding[] = (result.data.findings ?? [])
+          .filter((f) => knownFiles.has(f.filePath))
+          .map((f, idx) => ({
+            id: `ai:${bundle.headCommitSha}:w${window.windowIndex}:${idx}:${f.filePath}`,
+            dimension: f.dimension,
+            classification: 'potential_concern',
+            severity: f.severity,
+            confidence: f.confidence,
+            title: f.title,
+            description: f.description,
+            whyItMatters: f.whyItMatters,
+            evidence: [
+              {
+                sourceType: 'ai_context_review',
+                filePath: f.filePath,
+                startLine: f.startLine ?? undefined,
+                explanation: f.explanation,
+              },
+            ],
+            origin: 'ai_reasoned',
+          }));
+
+        collectedFindings.push(...validated);
+      }
+
+      if (!anySucceeded) {
         return {
           aiFindings: [],
           aiUsed: false,
@@ -263,30 +305,7 @@ export class DecisionEngineService {
         };
       }
 
-      // Validate AI findings cite files actually present in the context bundle; treat AI findings as potential_concern
-      const validated: ReviewFinding[] = (result.data.findings ?? [])
-        .filter((f) => knownFiles.has(f.filePath))
-        .map((f, idx) => ({
-          id: `ai:${bundle.headCommitSha}:${idx}:${f.filePath}`,
-          dimension: f.dimension,
-          classification: 'potential_concern',
-          severity: f.severity,
-          confidence: f.confidence,
-          title: f.title,
-          description: f.description,
-          whyItMatters: f.whyItMatters,
-          evidence: [
-            {
-              sourceType: 'ai_context_review',
-              filePath: f.filePath,
-              startLine: f.startLine ?? undefined,
-              explanation: f.explanation,
-            },
-          ],
-          origin: 'ai_reasoned',
-        }));
-
-      return { aiFindings: validated, aiUsed: true };
+      return { aiFindings: collectedFindings, aiUsed: true };
     } catch (err) {
       const code =
         err instanceof AppError

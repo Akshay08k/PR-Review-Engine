@@ -287,8 +287,8 @@ Per `docs/PRODUCT_REALITY_REVIEW.md`, the Phase 5 Context Engine implementation 
 - **Incomplete test discovery:** `findMatchingTestPaths` matches test files primarily by filename basename substrings rather than symbol references, imports, or callers.
 - **Metadata-only rollover & unused multi-batch consumption:** `ContextBatchingService.buildRolloverState` records batch metadata, yet downstream AI reasoning does not iterate across batches or consume `RolloverState` continuity.
 
-### Intended context output for downstream AI reasoning (`Planned — Milestone A3`, not yet implemented)
-To support **Milestones A2–A5** (`docs/PRODUCT_ALIGNMENT_ROADMAP.md`), the prepared bundle delivered to downstream AI reasoning should provide:
+### Intended context output for downstream AI reasoning (`Verified — Milestone A3`)
+Implemented in **Milestone A3** (`context-slicer.ts`, `context-budget.ts`, `context-engine.service.ts`, `impact-ranker.ts`, `ChangeUnderstandingService`, `DecisionEngineService`):
 - Changed code and unified diff hunks.
 - Enclosing symbols and method/class/component bodies around modified lines.
 - Relevant callers and callees (and call-site snippets).

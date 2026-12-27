@@ -11,6 +11,7 @@ export type ContextSourceType =
   | 'changed_file'
   | 'caller'
   | 'callee'
+  | 'contract'
   | 'related_test'
   | 'pr_metadata'
   | 'history';
@@ -26,6 +27,7 @@ export interface ContextItem {
   filePath?: string;
   startLine?: number;
   endLine?: number;
+  batchIndex?: number;
   explicitOrInferred: EvidenceProvenance;
   retrievalReason: string;
   commitSha: string;

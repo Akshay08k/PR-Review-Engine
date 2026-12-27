@@ -135,7 +135,7 @@ export class JobsRepository {
     error: ReviewJobError,
     retryDelayMs = 1000,
   ): Promise<ReviewJobRecord> {
-    const nextAvailable = new Date(Date.now() + Math.max(0, retryDelayMs));
+    const delayMs = Math.max(0, Math.round(retryDelayMs));
     const res = await this.database.query<JobRow>(
       `
       UPDATE review_jobs
@@ -145,7 +145,7 @@ export class JobsRepository {
             ELSE 'failed'
           END,
           available_at = CASE
-            WHEN $3::boolean AND attempts < max_attempts THEN $4
+            WHEN $3::boolean AND attempts < max_attempts THEN NOW() + ($4::integer * interval '1 millisecond')
             ELSE available_at
           END,
           locked_at = NULL,
@@ -154,7 +154,7 @@ export class JobsRepository {
       WHERE id = $1
       RETURNING *
       `,
-      [jobId, JSON.stringify(error), error.retryable, nextAvailable],
+      [jobId, JSON.stringify(error), error.retryable, delayMs],
     );
     return this.mapJob(res.rows[0]);
   }

@@ -9,8 +9,8 @@
 ## Current Tracking Summary
 
 - **Overall Current Track:** `Product-Alignment Track`
-- **Next Active Milestone:** `A3 — High-Signal Context Assembly` (`Ready`, `Not Started`)
-- **Completed Alignment Milestones:** `A1 — Epistemic Honesty & Graceful Degradation` (`Verified` on `2026-12-25`), `A2 — AI-Powered Change Understanding` (`Verified` on `2026-12-27`)
+- **Next Active Milestone:** `A4 — Deep Behavioral Reasoning & Suggested Fixes` (`Ready`, `Not Started`)
+- **Completed Alignment Milestones:** `A1` (`Verified` `2026-12-25`), `A2` (`Verified` `2026-12-27`), `A3` (`Verified` `2026-12-27`)
 - **Reference Acceptance Benchmark:** `HRMS PR #1` (`9cf971834dd5850dcfc1c2fd5ea8a45097614bb2` — *"Made Resignation Dynamic"*)
 - **Last Updated:** `2026-12-27`
 
@@ -22,8 +22,8 @@
 |---|---|---|---|
 | **A1** | Epistemic Honesty & Graceful Degradation | Phase 0–11 Baseline | `Verified` |
 | **A2** | AI-Powered Change Understanding | A1 | `Verified` |
-| **A3** | High-Signal Context Assembly | A2 | `Ready` (`Not Started`) |
-| **A4** | Deep Behavioral Reasoning & Suggested Fixes | A2, A3 | `Not Started` |
+| **A3** | High-Signal Context Assembly | A2 | `Verified` |
+| **A4** | Deep Behavioral Reasoning & Suggested Fixes | A2, A3 | `Ready` (`Not Started`) |
 | **A5** | Evidence Verification & Confidence Calibration | A4 | `Not Started` |
 | **A6** | Reviewer Experience & Asynchronous Workflow | A1–A5 | `Not Started` |
 
@@ -141,7 +141,7 @@ Deliver targeted source code, surrounding contracts, and precise impact relation
 - `context-engine.integration.spec.ts` multi-batch & hunk-slicing tests, `impact-analysis` precision tests, and live `HRMS PR #1` inspection.
 
 ### 8. Status
-`Ready` (`Not Started`)
+`Verified` (`context-slicer.ts` hunk-centered & call-site line windows, cross-layer route/DTO `contract` extraction & `ripgrep` lookup, `file_context_v2` 64KB cache, proportional multi-batch seeding & `partitionBundleByBatches` rollover consumption in `ChangeUnderstandingService` + `DecisionEngineService`, symbol/import test discovery, `isCallerLinkedToChangedFiles` generic-identifier collision filtering in `impact-ranker.ts` + `ImpactAnalysisService`, and `JobsRepository` clock-skew retry fix; backend `tsc`/`eslint`/`nest build` + Jest `21/21` suites `48/48` tests, live Docker rebuild, and `HRMS PR #1` impact dropping from `27` noisy files to `10` verified Resignation/StatusChip/App files with `0` dropped context items (`19,860/24,000` tokens) all verified)
 
 ---
 
@@ -176,7 +176,7 @@ Replace the single catch-all AI prompt with focused, hypothesis-driven behaviora
 - Defect-fixture integration tests (authorization regression, contract break, null edge case) + live LLM review of `HRMS PR #1`.
 
 ### 8. Status
-`Not Started`
+`Ready` (`Not Started`)
 
 ---
 

@@ -7,6 +7,13 @@ import { GitService } from '../../infrastructure/git/git.service';
 import { redactSecrets } from '../../infrastructure/security/secret-redactor';
 import { PrChangedFileRecord } from '../pr-integration/git-provider.types';
 import { PrIntegrationRepository } from '../pr-integration/pr-integration.repository';
+import {
+  extractDomainFileTokens,
+  isCallerLinkedToChangedFiles,
+  isGenericIdentifier,
+  isTestFilePath,
+} from '../impact-analysis/impact-ranker';
+import { IndexedReferenceRecord } from '../repository-intelligence/knowledge/knowledge.types';
 import { RepositoryKnowledgeService } from '../repository-intelligence/knowledge/repository-knowledge.service';
 import { RepositoryIntelligenceService } from '../repository-intelligence/repository-intelligence.service';
 import { ContextBatchingService } from './context-batching.service';
@@ -15,6 +22,11 @@ import {
   estimateTokens,
   selectWithinBudget,
 } from './context-budget';
+import {
+  extractContractSignals,
+  sliceAroundLines,
+  sliceChangedFileContext,
+} from './context-slicer';
 import { ContextEngineRepository } from './context-engine.repository';
 import {
   BatchCheckpoint,
@@ -153,15 +165,53 @@ export class ContextEngineService {
       let cacheHits = 0;
       let cacheMisses = 0;
 
+      const allChangedFileSet = new Set(changedFiles.map((f) => f.filePath));
+      const allChangedDomainTokens = new Set<string>();
+      const allChangedContainerSymbols = new Set<string>();
+      const directImportingFiles = new Set<string>();
+
+      for (const cf of changedFiles) {
+        for (const tok of extractDomainFileTokens(cf.filePath)) {
+          allChangedDomainTokens.add(tok);
+        }
+        for (const sym of cf.changedSymbols) {
+          if (
+            (sym.kind === 'class' || sym.kind === 'interface' || sym.kind === 'type') &&
+            !isGenericIdentifier(sym.name)
+          ) {
+            allChangedContainerSymbols.add(sym.name.toLowerCase());
+            allChangedContainerSymbols.add(`i${sym.name.toLowerCase()}`);
+          }
+          if (sym.containerName && !isGenericIdentifier(sym.containerName)) {
+            allChangedContainerSymbols.add(sym.containerName.toLowerCase());
+            allChangedContainerSymbols.add(`i${sym.containerName.toLowerCase()}`);
+          }
+        }
+        const revDeps = await this.knowledge.findReverseDependents(
+          repository.id,
+          revision.headCommitSha,
+          cf.filePath,
+          100,
+        );
+        for (const imp of revDeps.importingFiles) {
+          directImportingFiles.add(imp.sourceFilePath);
+        }
+      }
+
       // Rehydrate items for batches already checkpointed, or process pending batches
       for (const batch of batches) {
         const batchResult = await this.collectBatchItems({
           repositoryId: repository.id,
           rootPath: repository.rootPath,
           headCommitSha: revision.headCommitSha,
+          batchIndex: batch.batchIndex,
           batchFiles: batch.files,
           fileHashByPath,
           allRepoFilePaths,
+          allChangedFileSet,
+          directImportingFiles,
+          allChangedDomainTokens,
+          allChangedContainerSymbols,
         });
 
         allItems.push(...batchResult.items);
@@ -341,9 +391,14 @@ export class ContextEngineService {
     repositoryId: string;
     rootPath: string;
     headCommitSha: string;
+    batchIndex: number;
     batchFiles: PrChangedFileRecord[];
     fileHashByPath: Map<string, string>;
     allRepoFilePaths: string[];
+    allChangedFileSet: Set<string>;
+    directImportingFiles: Set<string>;
+    allChangedDomainTokens: Set<string>;
+    allChangedContainerSymbols: Set<string>;
   }): Promise<{
     items: ContextItem[];
     cacheHits: number;
@@ -352,6 +407,24 @@ export class ContextEngineService {
     const items: ContextItem[] = [];
     let cacheHits = 0;
     let cacheMisses = 0;
+
+    const calleesCache = new Map<
+      string,
+      Awaited<ReturnType<RepositoryKnowledgeService['findCallees']>>
+    >();
+    const getCalleesCached = async (filePath: string) => {
+      let cached = calleesCache.get(filePath);
+      if (!cached) {
+        cached = await this.knowledge.findCallees(
+          params.repositoryId,
+          params.headCommitSha,
+          filePath,
+          100,
+        );
+        calleesCache.set(filePath, cached);
+      }
+      return cached;
+    };
 
     for (const changed of params.batchFiles) {
       const patchContent = changed.hunks
@@ -363,6 +436,7 @@ export class ContextEngineService {
           sourceType: 'pr_diff',
           sourceId: changed.id,
           filePath: changed.filePath,
+          batchIndex: params.batchIndex,
           explicitOrInferred: 'explicit',
           retrievalReason: `PR ${changed.changeType} diff hunk`,
           commitSha: params.headCommitSha,
@@ -387,20 +461,30 @@ export class ContextEngineService {
           cacheMisses += 1;
         }
         if (fileRes.payload) {
+          const sliced = sliceChangedFileContext({
+            fullText: fileRes.payload.excerpt,
+            hunks: changed.hunks,
+            changedSymbols: changed.changedSymbols,
+            maxChars: 7500,
+          });
           items.push({
             id: `file:${params.headCommitSha}:${changed.filePath}`,
             sourceType: 'changed_file',
             sourceId: `${changed.filePath}@${params.headCommitSha}`,
             filePath: changed.filePath,
-            startLine: 1,
-            endLine: fileRes.payload.lineCount,
+            startLine: sliced.startLine,
+            endLine: sliced.endLine,
+            batchIndex: params.batchIndex,
             explicitOrInferred: 'explicit',
-            retrievalReason: 'Full changed file content around diff',
+            retrievalReason:
+              changed.changedSymbols.length > 0
+                ? `Hunk-centered enclosing symbol body (${changed.changedSymbols.map((s) => s.name).slice(0, 4).join(', ')})`
+                : 'Hunk-centered changed file context',
             commitSha: params.headCommitSha,
             reliability: 'high',
             priorityScore: 90,
-            estimatedTokens: estimateTokens(fileRes.payload.excerpt),
-            content: fileRes.payload.excerpt,
+            estimatedTokens: estimateTokens(sliced.excerpt),
+            content: sliced.excerpt,
           });
         }
 
@@ -426,74 +510,241 @@ export class ContextEngineService {
             cacheMisses += 1;
           }
           if (relatedFile.payload) {
+            const slicedCallee = sliceAroundLines({
+              fullText: relatedFile.payload.excerpt,
+              focusLines: [edge.line],
+              maxChars: 4500,
+            });
             items.push({
               id: `callee:${params.headCommitSha}:${edge.toFilePath}`,
               sourceType: 'callee',
               sourceId: `${edge.fromFilePath}->${edge.toFilePath}`,
               filePath: edge.toFilePath,
-              startLine: 1,
-              endLine: relatedFile.payload.lineCount,
+              startLine: slicedCallee.startLine,
+              endLine: slicedCallee.endLine,
+              batchIndex: params.batchIndex,
               explicitOrInferred: 'explicit',
               retrievalReason: `Referenced via ${edge.reason} (${edge.symbolOrSource}) from ${edge.fromFilePath}`,
               commitSha: params.headCommitSha,
               reliability: 'high',
               priorityScore: 70,
-              estimatedTokens: estimateTokens(relatedFile.payload.excerpt),
-              content: relatedFile.payload.excerpt,
+              estimatedTokens: estimateTokens(slicedCallee.excerpt),
+              content: slicedCallee.excerpt,
             });
           }
         }
       }
 
-      // Callers of changed symbols
+      // Filtered high-signal callers of changed symbols (grouped by caller file for call-site slicing)
+      const callersByFile = new Map<string, IndexedReferenceRecord[]>();
+      const discoveredTestCallers = new Set<string>();
+
       for (const sym of changed.changedSymbols) {
         const callers = await this.knowledge.findCallers(
           params.repositoryId,
           params.headCommitSha,
           sym.name,
-          10,
+          50,
         );
         for (const caller of callers) {
-          if (caller.sourceFilePath === changed.filePath) {
+          if (
+            caller.sourceFilePath === changed.filePath ||
+            params.allChangedFileSet.has(caller.sourceFilePath)
+          ) {
             continue;
           }
-          const callerFile = await this.loadFileViaCache({
-            repositoryId: params.repositoryId,
-            rootPath: params.rootPath,
-            commitSha: params.headCommitSha,
-            filePath: caller.sourceFilePath,
-            contentHash: params.fileHashByPath.get(caller.sourceFilePath),
-          });
-          if (callerFile.cacheHit) {
-            cacheHits += 1;
-          } else {
-            cacheMisses += 1;
+          const callerCallees = caller.targetFilePath
+            ? { imports: [], references: [] }
+            : await getCalleesCached(caller.sourceFilePath);
+
+          if (
+            !isCallerLinkedToChangedFiles({
+              caller,
+              symbolName: sym.name,
+              symbolKind: sym.kind,
+              containerName: sym.containerName,
+              changedFileSet: params.allChangedFileSet,
+              directImportingFiles: params.directImportingFiles,
+              changedDomainTokens: params.allChangedDomainTokens,
+              changedContainerSymbols: params.allChangedContainerSymbols,
+              callerFileImports: callerCallees.imports,
+              callerFileReferences: callerCallees.references,
+            })
+          ) {
+            continue;
           }
-          if (callerFile.payload) {
-            items.push({
-              id: `caller:${params.headCommitSha}:${caller.sourceFilePath}:${caller.line}:${sym.name}`,
-              sourceType: 'caller',
-              sourceId: caller.id,
-              filePath: caller.sourceFilePath,
-              startLine: caller.line,
-              endLine: caller.line,
-              explicitOrInferred: caller.targetSymbol ? 'explicit' : 'inferred',
-              retrievalReason: `Calls or references changed symbol ${sym.name}`,
-              commitSha: params.headCommitSha,
-              reliability: caller.targetSymbol ? 'high' : 'medium',
-              priorityScore: 75,
-              estimatedTokens: estimateTokens(callerFile.payload.excerpt),
-              content: callerFile.payload.excerpt,
-            });
+
+          if (isTestFilePath(caller.sourceFilePath)) {
+            discoveredTestCallers.add(caller.sourceFilePath);
+            continue;
+          }
+
+          const list = callersByFile.get(caller.sourceFilePath) ?? [];
+          list.push(caller);
+          callersByFile.set(caller.sourceFilePath, list);
+        }
+      }
+
+      for (const [callerPath, callerRefs] of Array.from(callersByFile.entries()).slice(0, 8)) {
+        const callerFile = await this.loadFileViaCache({
+          repositoryId: params.repositoryId,
+          rootPath: params.rootPath,
+          commitSha: params.headCommitSha,
+          filePath: callerPath,
+          contentHash: params.fileHashByPath.get(callerPath),
+        });
+        if (callerFile.cacheHit) {
+          cacheHits += 1;
+        } else {
+          cacheMisses += 1;
+        }
+        if (callerFile.payload) {
+          const focusLines = callerRefs.map((r) => r.line);
+          const slicedCaller = sliceAroundLines({
+            fullText: callerFile.payload.excerpt,
+            focusLines,
+            radiusBefore: 10,
+            radiusAfter: 16,
+            maxChars: 4500,
+          });
+          const primaryRef = callerRefs[0];
+          items.push({
+            id: `caller:${params.headCommitSha}:${callerPath}`,
+            sourceType: 'caller',
+            sourceId: primaryRef.id,
+            filePath: callerPath,
+            startLine: slicedCaller.startLine,
+            endLine: slicedCaller.endLine,
+            batchIndex: params.batchIndex,
+            explicitOrInferred: primaryRef.targetSymbol ? 'explicit' : 'inferred',
+            retrievalReason: `Calls or references ${Array.from(new Set(callerRefs.map((r) => r.symbolName))).slice(0, 3).join(', ')}`,
+            commitSha: params.headCommitSha,
+            reliability: primaryRef.targetSymbol ? 'high' : 'medium',
+            priorityScore: 76,
+            estimatedTokens: estimateTokens(slicedCaller.excerpt),
+            content: slicedCaller.excerpt,
+          });
+        }
+      }
+
+      // Cross-layer API/DTO contract counterpart discovery
+      const contractSignals = extractContractSignals({
+        filePath: changed.filePath,
+        patchOrContent: patchContent,
+        changedSymbols: changed.changedSymbols,
+      });
+      const contractCandidateLines = new Map<string, { lines: number[]; reason: string }>();
+
+      for (const routeTerm of contractSignals.routeTerms) {
+        try {
+          const matches = await this.knowledge.searchText(params.repositoryId, {
+            query: routeTerm,
+            maxResults: 12,
+          });
+          for (const m of matches) {
+            if (
+              m.filePath === changed.filePath ||
+              params.allChangedFileSet.has(m.filePath) ||
+              isTestFilePath(m.filePath)
+            ) {
+              continue;
+            }
+            const entry = contractCandidateLines.get(m.filePath) ?? {
+              lines: [],
+              reason: `API/route contract match for "${routeTerm}"`,
+            };
+            entry.lines.push(m.line);
+            contractCandidateLines.set(m.filePath, entry);
+          }
+        } catch {
+          // Safe fallback when worktree search is unavailable
+        }
+      }
+
+      for (const domainTerm of contractSignals.domainTypeTerms) {
+        const lowerTerm = domainTerm.toLowerCase();
+        for (const repoPath of params.allRepoFilePaths) {
+          if (
+            repoPath === changed.filePath ||
+            params.allChangedFileSet.has(repoPath) ||
+            isTestFilePath(repoPath)
+          ) {
+            continue;
+          }
+          const baseLower = path.posix.basename(repoPath).toLowerCase();
+          if (
+            baseLower.includes(lowerTerm) &&
+            (baseLower.includes('controller') ||
+              baseLower.includes('dto') ||
+              baseLower.includes('repository') ||
+              baseLower.includes('api') ||
+              baseLower.includes('interface') ||
+              baseLower.includes('model'))
+          ) {
+            if (!contractCandidateLines.has(repoPath)) {
+              contractCandidateLines.set(repoPath, {
+                lines: [1],
+                reason: `Related domain contract file matching "${domainTerm}"`,
+              });
+            }
           }
         }
       }
 
-      // Related test discovery
-      const testPaths = this.findMatchingTestPaths(
-        changed.filePath,
-        params.allRepoFilePaths,
-      );
+      for (const [contractPath, info] of Array.from(contractCandidateLines.entries()).slice(0, 4)) {
+        if (callersByFile.has(contractPath)) {
+          continue;
+        }
+        const contractFile = await this.loadFileViaCache({
+          repositoryId: params.repositoryId,
+          rootPath: params.rootPath,
+          commitSha: params.headCommitSha,
+          filePath: contractPath,
+          contentHash: params.fileHashByPath.get(contractPath),
+        });
+        if (contractFile.cacheHit) {
+          cacheHits += 1;
+        } else {
+          cacheMisses += 1;
+        }
+        if (contractFile.payload) {
+          const slicedContract = sliceAroundLines({
+            fullText: contractFile.payload.excerpt,
+            focusLines: info.lines,
+            radiusBefore: 12,
+            radiusAfter: 20,
+            maxChars: 4500,
+          });
+          items.push({
+            id: `contract:${params.headCommitSha}:${contractPath}`,
+            sourceType: 'contract',
+            sourceId: `${contractPath}@${params.headCommitSha}`,
+            filePath: contractPath,
+            startLine: slicedContract.startLine,
+            endLine: slicedContract.endLine,
+            batchIndex: params.batchIndex,
+            explicitOrInferred: 'inferred',
+            retrievalReason: info.reason,
+            commitSha: params.headCommitSha,
+            reliability: 'medium',
+            priorityScore: 78,
+            estimatedTokens: estimateTokens(slicedContract.excerpt),
+            content: slicedContract.excerpt,
+          });
+        }
+      }
+
+      // Related test discovery (name-based + symbol/reference callers)
+      const testPaths = Array.from(
+        new Set([
+          ...this.findMatchingTestPaths(
+            changed.filePath,
+            params.allRepoFilePaths,
+          ),
+          ...discoveredTestCallers,
+        ]),
+      ).slice(0, 6);
+
       for (const testPath of testPaths) {
         const testFile = await this.loadFileViaCache({
           repositoryId: params.repositoryId,
@@ -508,20 +759,30 @@ export class ContextEngineService {
           cacheMisses += 1;
         }
         if (testFile.payload) {
+          const slicedTest = sliceAroundLines({
+            fullText: testFile.payload.excerpt,
+            focusLines: [1],
+            maxChars: 4500,
+          });
           items.push({
             id: `test:${params.headCommitSha}:${testPath}`,
             sourceType: 'related_test',
             sourceId: `${testPath}@${params.headCommitSha}`,
             filePath: testPath,
-            startLine: 1,
-            endLine: testFile.payload.lineCount,
-            explicitOrInferred: 'inferred',
-            retrievalReason: `Test file matching ${changed.filePath}`,
+            startLine: slicedTest.startLine,
+            endLine: slicedTest.endLine,
+            batchIndex: params.batchIndex,
+            explicitOrInferred: discoveredTestCallers.has(testPath)
+              ? 'explicit'
+              : 'inferred',
+            retrievalReason: discoveredTestCallers.has(testPath)
+              ? `Test file referencing changed symbol from ${changed.filePath}`
+              : `Test file matching ${changed.filePath}`,
             commitSha: params.headCommitSha,
-            reliability: 'medium',
+            reliability: discoveredTestCallers.has(testPath) ? 'high' : 'medium',
             priorityScore: 80,
-            estimatedTokens: estimateTokens(testFile.payload.excerpt),
-            content: testFile.payload.excerpt,
+            estimatedTokens: estimateTokens(slicedTest.excerpt),
+            content: slicedTest.excerpt,
           });
         }
       }
@@ -537,7 +798,7 @@ export class ContextEngineService {
     filePath: string;
     contentHash?: string;
   }): Promise<{ cacheHit: boolean; payload: CachedFilePayload | null }> {
-    const cacheKind = 'file_context_v1';
+    const cacheKind = 'file_context_v2';
     if (params.contentHash) {
       const cached = await this.contextRepo.getFreshCacheEntry<CachedFilePayload>(
         params.repositoryId,
@@ -558,7 +819,7 @@ export class ContextEngineService {
       );
       const rawText = buf.toString('utf8');
       const fullText = redactSecrets(rawText).redactedText;
-      const excerpt = fullText.slice(0, 8000);
+      const excerpt = fullText.slice(0, 64000);
       const lineCount = fullText.split(/\r?\n/).length;
       const payload: CachedFilePayload = {
         filePath: params.filePath,
