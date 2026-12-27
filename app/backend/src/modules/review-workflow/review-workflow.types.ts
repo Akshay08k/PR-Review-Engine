@@ -3,6 +3,7 @@ import {
   ChangeSummary,
   DeterministicCheckInput,
   DimensionAssessment,
+  EvaluationCoverage,
   ReviewFinding,
   ReviewRecommendation,
 } from '../decision-engine/decision-engine.types';
@@ -37,6 +38,7 @@ export interface PersistedPrReviewRecord {
   limitations: string[];
   partialFailures: PartialFailureRecord[];
   aiUsed: boolean;
+  evaluationCoverage?: EvaluationCoverage;
   createdAt: Date;
   updatedAt: Date;
 }

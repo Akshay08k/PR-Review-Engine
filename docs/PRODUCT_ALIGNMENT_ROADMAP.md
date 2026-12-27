@@ -1,0 +1,245 @@
+# PR Review Engine — Product Alignment Roadmap
+
+> Single source of truth for the Product-Alignment Track (Milestones `A1`–`A6`) addressing the intelligence, reasoning, verification, and epistemic-honesty gaps identified in `docs/PRODUCT_REALITY_REVIEW.md`.
+>
+> **Relationship to `docs/DEVELOPMENT_ROADMAP.md`:** Phases 0–13 in `docs/DEVELOPMENT_ROADMAP.md` remain intact as the historical record of foundational technical implementation. Product readiness is governed by demonstrated review intelligence under Milestones `A1`–`A6`, not merely completed infrastructure phases.
+
+---
+
+## Current Tracking Summary
+
+- **Overall Current Track:** `Product-Alignment Track`
+- **Next Active Milestone:** `A2 — AI-Powered Change Understanding` (`Ready`, `Not Started`)
+- **Completed Alignment Milestones:** `A1 — Epistemic Honesty & Graceful Degradation` (`Verified` on `2026-12-25`)
+- **Reference Acceptance Benchmark:** `HRMS PR #1` (`9cf971834dd5850dcfc1c2fd5ea8a45097614bb2` — *"Made Resignation Dynamic"*)
+- **Last Updated:** `2026-12-25`
+
+---
+
+## Milestone Overview
+
+| Milestone | Name | Dependencies | Status |
+|---|---|---|---|
+| **A1** | Epistemic Honesty & Graceful Degradation | Phase 0–11 Baseline | `Verified` |
+| **A2** | AI-Powered Change Understanding | A1 | `Ready` (`Not Started`) |
+| **A3** | High-Signal Context Assembly | A2 | `Not Started` |
+| **A4** | Deep Behavioral Reasoning & Suggested Fixes | A2, A3 | `Not Started` |
+| **A5** | Evidence Verification & Confidence Calibration | A4 | `Not Started` |
+| **A6** | Reviewer Experience & Asynchronous Workflow | A1–A5 | `Not Started` |
+
+---
+
+## Milestone A1 — Epistemic Honesty & Graceful Degradation
+
+### 1. Objective
+Make review scores, evaluation dimension statuses, and recommendations accurately represent the evidence actually available and verified during a PR review.
+
+### 2. Scope
+- Introduce `partially_evaluated` alongside `evaluated` and `not_evaluated` on evaluation dimensions.
+- Stop assigning `100/100` `evaluated` scores when no meaningful verification occurred (e.g., neither deterministic toolchain checks nor AI reasoning inspected the dimension).
+- Track evaluation coverage independently for deterministic checks and AI reasoning.
+- Distinguish `build`, `typecheck`, `test`, `static_analysis`, and `AI` coverage explicitly in evaluation metadata.
+- Require sufficient verification coverage before emitting `approve` or `approve_with_comments` recommendations.
+- Preserve confirmed `critical` and `high` finding blocker behavior (`request_changes`).
+- Keep `potential_concern` findings clearly distinguishable from `confirmed_finding` defects.
+- Gracefully handle optional AI provider failures (network/timeout/5xx/invalid JSON) without aborting the review.
+- Preserve deterministic findings when AI fails or is unconfigured (`status: 'partial'` / explicit coverage limitation).
+- Display evaluation coverage honestly in the Angular frontend.
+
+### 3. Existing Components to Reuse
+- `scoring-model.ts`, `deterministic-evaluator.ts`, `decision-engine.types.ts`, `decision-engine.service.ts`, `pr-review-dashboard.component.html`.
+
+### 4. Dependencies
+- Existing Phase 0–11 implementation (`Ready`).
+
+### 5. Expected Deliverables
+- Coverage-aware Decision Engine scoring and recommendation logic.
+- Resilient optional AI error handling with deterministic preservation.
+- Honest dimension evaluation badges and coverage summary in Angular UI.
+
+### 6. Acceptance Criteria
+- `HRMS PR #1` (`9cf971834d`) with AI disabled and no build/test checks **must not** receive `91/100 Approve With Comments`.
+- Recommendation **must** be `needs_review` when meaningful verification coverage is insufficient.
+- Unevaluated dimensions **must not** be presented as verified correctness (`100/100 evaluated`).
+- Confirmed critical findings still trigger `request_changes` via critical blocker override.
+- Potential critical concerns require human review rather than automatic confirmed-defect treatment.
+- External AI failure does not discard or crash the deterministic review result.
+- Frontend visibly distinguishes `evaluated`, `partially_evaluated`, and `not_evaluated`.
+
+### 7. Verification Strategy
+- Decision Engine unit tests (`decision-engine.spec.ts`), AI failure/fallback tests, full backend Jest suite, and live `HRMS PR #1` before/after comparison.
+
+### 8. Status
+`Verified` (`scoring-model.ts`, `decision-engine.types.ts`, `decision-engine.service.ts`, `ai.service.ts`, `openai-compatible.adapter.ts`, `review-orchestrator.service.ts`, Angular coverage UI & `partially_evaluated` badges; backend `tsc`/`eslint`/`nest build` + Jest `21/21` suites `43/43` tests, Angular `ng build` + Karma `3/3`, live Docker rebuild, and `HRMS PR #1` live check shifting from `91/100 approve_with_comments` to `73/100 needs_review` all verified)
+
+---
+
+## Milestone A2 — AI-Powered Change Understanding
+
+### 1. Objective
+Understand what the developer actually changed technically and functionally, independently of sparse or missing PR titles and descriptions.
+
+### 2. Scope
+- Add structured AI change-understanding analysis over diffs, changed files/symbols, commit messages, and PR metadata.
+- Produce structured output containing:
+  - Technical change summary
+  - Inferred intent
+  - Intent alignment (whether code changes match stated PR title/description)
+  - Modified contracts (API routes, DTOs, schemas, authorization rules, component interfaces)
+  - Important implementation changes
+  - Risk hypotheses (targeted hypotheses for downstream reasoning)
+  - Knowledge gaps (missing context needed for certainty)
+
+### 3. Existing Components to Reuse
+- `AiService`, `OpenAiCompatibleAdapter` (adding timeout/malformed-response hardening), `PrIntegrationService`, `ContextEngineService`, `DecisionEngineService.buildChangeSummary`.
+
+### 4. Dependencies
+- Milestone `A1`.
+
+### 5. Expected Deliverables
+- Structured `AiChangeUnderstanding` schema and prompt stage integrated into Decision Engine / Context handoff, persisted in `pr_reviews.change_summary`.
+
+### 6. Acceptance Criteria
+- On `HRMS PR #1` (whose description is simply `"Making Resgination Dynamic"`), the engine produces an accurate technical explanation covering backend controller/DTO/mapper/EF Core updates, frontend API/UI integration, modified role/DTO contracts, and key risk hypotheses rather than repeating the PR title.
+
+### 7. Verification Strategy
+- Mocked structured-AI unit/integration tests verifying schema validation and sparse-metadata synthesis + live configured LLM check on `HRMS PR #1`.
+
+### 8. Status
+`Ready` (`Not Started`)
+
+---
+
+## Milestone A3 — High-Signal Context Assembly
+
+### 1. Objective
+Deliver targeted source code, surrounding contracts, and precise impact relationships to AI reasoning without flooding context budgets or generating identifier-collision noise.
+
+### 2. Scope
+- Hunk-centered code retrieval around modified diff lines rather than arbitrary `8,000`/`1,500`-character file-start truncation.
+- Method, class, and component-level enclosing symbol bodies.
+- Relevant caller and callee call-site excerpts.
+- Cross-layer API/DTO contract relationship discovery (e.g., matching HTTP routes and payload models between backend controllers and frontend API clients).
+- Improved test discovery via symbol/reference/import inspection rather than filename substrings alone.
+- Multi-batch AI context processing consuming `ContextBatchingService` checkpoints and `RolloverState` for large PRs.
+- Improved Impact Analysis precision to avoid false high-impact inflation from generic identifier collisions (e.g., matching `Status` across unrelated modules without resolved target/import links).
+
+### 3. Existing Components to Reuse
+- `ContextEngineService`, `ContextBatchingService`, `context-budget.ts`, `RepositoryKnowledgeService`, `RipgrepSearchService`, `ImpactAnalysisService`, `TreeSitterAnalyzer` / `RoslynAnalyzer`.
+
+### 4. Dependencies
+- Milestone `A2`.
+
+### 5. Expected Deliverables
+- Enclosing-symbol & call-site context slicer, cross-layer contract matcher, filtered impact scoring, and multi-batch rollover consumer.
+
+### 6. Acceptance Criteria
+- On `HRMS PR #1`, the assembled context retrieves the relevant `ResignationsController`, `ResignationDto`, `ResignationMapper`, `ResignationRepository`, `resignationApi.ts`, and `Resignation*` callers/tests without flooding impact or context with unrelated `Status` identifier matches.
+- Large multi-batch PR fixtures process across `RolloverState` batches without silently dropping later changed files from reasoning.
+
+### 7. Verification Strategy
+- `context-engine.integration.spec.ts` multi-batch & hunk-slicing tests, `impact-analysis` precision tests, and live `HRMS PR #1` inspection.
+
+### 8. Status
+`Not Started`
+
+---
+
+## Milestone A4 — Deep Behavioral Reasoning & Suggested Fixes
+
+### 1. Objective
+Replace the single catch-all AI prompt with focused, hypothesis-driven behavioral analysis and actionable developer remediation guidance.
+
+### 2. Scope
+- Dedicated reasoning passes (consuming `AiChangeUnderstanding`, high-signal context, `ImpactAnalysisReport`, and repository `FeedbackLearningService` history) covering:
+  - Logic and edge cases (nullability, ordering, state transitions, error handling)
+  - Caller and contract compatibility (DTO/UI mismatches, signature changes)
+  - Security and authorization (role changes, permission expansion, auth boundaries)
+  - Data integrity (ORM tracking/queries, filtering, concurrency)
+  - Test confidence (concrete missing test scenarios tied to modified branches)
+  - Potential behavioral regressions across affected dependents
+- Extend `ReviewFinding` with actionable `suggestedFix` and reviewer verification questions.
+
+### 3. Existing Components to Reuse
+- `DecisionEngineService`, `AiService`, `ImpactAnalysisReport`, `FeedbackLearningService`.
+
+### 4. Dependencies
+- Milestones `A2`, `A3`.
+
+### 5. Expected Deliverables
+- Multi-focus behavioral reasoning pipeline, semantic finding consolidation/deduplication, and `suggestedFix` + verification question fields on findings.
+
+### 6. Acceptance Criteria
+- On `HRMS PR #1`, the engine investigates the `[Authorize(Roles = "Hr")]` → `"HR,Admin"` role/casing change and the `GetByEmployeeIdAsync` `OrderByDescending(CreatedAt).FirstOrDefaultAsync()` latest-resignation selection change, explaining the behavioral risk, uncertainty (when auth claims/specs are absent), and concrete verification steps or fixes.
+
+### 7. Verification Strategy
+- Defect-fixture integration tests (authorization regression, contract break, null edge case) + live LLM review of `HRMS PR #1`.
+
+### 8. Status
+`Not Started`
+
+---
+
+## Milestone A5 — Evidence Verification & Confidence Calibration
+
+### 1. Objective
+Deterministically verify every AI-generated finding against actual repository source code before findings enter scoring or the review report.
+
+### 2. Scope
+- File existence verification at `headCommitSha` (or `baseCommitSha` for deletions).
+- Line-range bounds validation.
+- Source snippet / code-pattern matching against exact repository file contents.
+- Symbol existence verification against `RepositoryKnowledgeService` / AST symbols.
+- Deterministic evidence confidence calibration (downgrading or rejecting findings with invalid lines, missing snippets, or unverified claims).
+- Enable verified, indisputable critical AI findings (whose evidence passes strict source verification) to participate appropriately in blocker decisions without weakening anti-hallucination guarantees.
+
+### 3. Existing Components to Reuse
+- `GitService.readFileAtRevision`, `KnowledgeRepository`, `DecisionEngineService`, `redactSecrets`.
+
+### 4. Dependencies
+- Milestone `A4`.
+
+### 5. Expected Deliverables
+- `FindingEvidenceVerifier` module + calibration metrics/auditability for rejected or downgraded AI candidates.
+
+### 6. Acceptance Criteria
+- Adversarial negative tests prove fabricated line numbers, mismatched code snippets, and nonexistent symbol claims are rejected or downgraded and **never** appear as verified findings in `pr_reviews`.
+
+### 7. Verification Strategy
+- Adversarial mocked-AI verification test suite + full backend Jest suite.
+
+### 8. Status
+`Not Started`
+
+---
+
+## Milestone A6 — Reviewer Experience & Asynchronous Workflow
+
+### 1. Objective
+Upgrade the Angular UI and review execution path so reviewers experience a responsive, asynchronous, intelligence-first review workflow.
+
+### 2. Scope
+- Switch UI review triggers (`Run Review` / `Re-run`) from blocking synchronous HTTP calls to asynchronous durable worker job execution (`POST /reviews/enqueue` + `GET /reviews/jobs/:jobId` polling with status indicators).
+- Present the semantic change summary and technical walkthrough prominently.
+- Visually separate verified (`evaluated`), `partially_evaluated`, and `not_evaluated` dimensions with coverage explanations.
+- Upgrade Impact Visualization to explain behavioral risk exposure rather than raw graph distance numbers.
+- Render grounded findings with inline code snippets, `suggestedFix` blocks, and reviewer verification questions.
+- Surface review limitations and recommendation rationale clearly alongside `accept`/`reject`/`correct` feedback controls.
+
+### 3. Existing Components to Reuse
+- `PrReviewApiService`, `RepositoryDashboardComponent`, `PrReviewDashboardComponent`, `/reviews/enqueue/:prRevisionId`, `/reviews/jobs/:jobId`.
+
+### 4. Dependencies
+- Milestones `A1`–`A5`.
+
+### 5. Expected Deliverables
+- Non-blocking async job-driven Angular review flow and redesigned decision-focused assessment dashboard.
+
+### 6. Acceptance Criteria
+- Triggering a review on a multi-hundred-file repo (`HRMS`) never hits HTTP gateway timeouts; the UI clearly communicates what changed, why it matters, what was verified vs unverified, exact grounded findings with suggested fixes, and why the recommendation was chosen.
+
+### 7. Verification Strategy
+- Angular Karma/Jasmine tests + live Docker end-to-end browser verification against `HRMS PR #1`.
+
+### 8. Status
+`Not Started`

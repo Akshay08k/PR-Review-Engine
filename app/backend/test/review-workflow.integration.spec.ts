@@ -165,6 +165,12 @@ describe('Phase 8 — End-to-End Review Workflow (PostgreSQL Jobs + All 4 Engine
     const job = await orchestrator.enqueueReview(revId1, {
       deterministicChecks: [
         {
+          name: 'tsc-build',
+          category: 'build',
+          passed: true,
+          summary: 'Build passed',
+        },
+        {
           name: 'unit-tests',
           category: 'test',
           passed: true,

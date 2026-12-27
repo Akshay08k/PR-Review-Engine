@@ -85,12 +85,30 @@ describe('PrReviewDashboardComponent', () => {
             lowImpactCount: 0,
           },
         },
+        evaluationCoverage: {
+          build: false,
+          typecheck: false,
+          lint: false,
+          test: false,
+          staticAnalysis: false,
+          aiReasoning: false,
+          diffPatternScan: true,
+          impactGraphAnalysis: true,
+          sufficientForApproval: false,
+          missingVerificationAreas: ['build/typecheck execution'],
+        },
         dimensionAssessments: [
           {
             dimension: 'technical_correctness',
             status: 'evaluated',
             score: 50,
             rationale: '1 finding(s) affected this dimension.',
+          },
+          {
+            dimension: 'logic_behavior',
+            status: 'partially_evaluated',
+            score: null,
+            rationale: 'Partially evaluated (diff pattern scan only).',
           },
           {
             dimension: 'business_compliance',
@@ -158,7 +176,10 @@ describe('PrReviewDashboardComponent', () => {
     expect(text).toContain('Hardcoded secret');
     expect(text).toContain('src/app.ts');
     expect(text).toContain('test/config.spec.ts');
+    expect(text).toContain('Evaluated · 50/100');
+    expect(text).toContain('Partially Evaluated');
     expect(text).toContain('Not Evaluated');
+    expect(text).toContain('Verification Insufficient for Auto-Approval');
 
     const acceptBtn = el.querySelector('.feedback-buttons .btn-success') as HTMLButtonElement;
     acceptBtn.click();

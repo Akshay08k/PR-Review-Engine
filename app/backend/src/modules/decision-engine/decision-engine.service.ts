@@ -1,6 +1,7 @@
 import { Injectable, Optional } from '@nestjs/common';
 import { z } from 'zod';
 import { AiService } from '../../infrastructure/ai/ai.service';
+import { AppError } from '../../infrastructure/errors/app.error';
 import { ContextEngineService } from '../context-engine/context-engine.service';
 import { PreparedContextBundle } from '../context-engine/context-engine.types';
 import {
@@ -12,7 +13,9 @@ import { ImpactAnalysisService } from '../impact-analysis/impact-analysis.servic
 import {
   ChangeSummary,
   DecisionEvaluationInput,
+  DecisionPartialFailure,
   DeterministicCheckInput,
+  EvaluationCoverage,
   PrDecisionReport,
   ReviewFinding,
   ScoringConfig,
@@ -63,9 +66,8 @@ export class DecisionEngineService {
     scoringConfig?: ScoringConfig,
   ): Promise<PrDecisionReport> {
     const deterministicFindings = runDeterministicEvaluation(input);
-    const { aiFindings, aiUsed } = await this.runOptionalAiReasoning(
-      input.contextBundle,
-    );
+    const { aiFindings, aiUsed, aiFailure, aiLimitation } =
+      await this.runOptionalAiReasoning(input.contextBundle);
 
     const mergedFindings = this.deduplicateFindings([
       ...deterministicFindings,
@@ -87,10 +89,27 @@ export class DecisionEngineService {
       findings: calibratedFindings,
       contextBundle: input.contextBundle,
       impactReport: input.impactReport,
+      deterministicChecks: input.deterministicChecks,
+      aiUsed,
       config: scoringConfig,
     });
 
-    const changeSummary = this.buildChangeSummary(input);
+    const changeSummary = this.buildChangeSummary(
+      input,
+      scored.evaluationCoverage,
+    );
+    const partialFailures: DecisionPartialFailure[] = aiFailure
+      ? [aiFailure]
+      : [];
+    const limitations = [...input.contextBundle.limitations, ...calibrationNotes];
+    if (aiLimitation) {
+      limitations.push(aiLimitation);
+    }
+    if (scored.evaluationCoverage.missingVerificationAreas.length > 0) {
+      limitations.push(
+        `Unverified check areas: ${scored.evaluationCoverage.missingVerificationAreas.join(', ')}.`,
+      );
+    }
 
     return {
       prRevisionId: input.contextBundle.prRevisionId,
@@ -103,9 +122,11 @@ export class DecisionEngineService {
       recommendation: scored.recommendation,
       blockerOverrideApplied: scored.blockerOverrideApplied,
       blockers: scored.blockers,
-      limitations: [...input.contextBundle.limitations, ...calibrationNotes],
+      limitations,
+      partialFailures,
       contextQuality: input.contextBundle.contextQuality,
       aiUsed,
+      evaluationCoverage: scored.evaluationCoverage,
       evaluatedAt: new Date().toISOString(),
     };
   }
@@ -139,9 +160,12 @@ export class DecisionEngineService {
     );
   }
 
-  private async runOptionalAiReasoning(
-    bundle: PreparedContextBundle,
-  ): Promise<{ aiFindings: ReviewFinding[]; aiUsed: boolean }> {
+  private async runOptionalAiReasoning(bundle: PreparedContextBundle): Promise<{
+    aiFindings: ReviewFinding[];
+    aiUsed: boolean;
+    aiFailure?: DecisionPartialFailure;
+    aiLimitation?: string;
+  }> {
     if (!this.ai.isAvailable()) {
       return { aiFindings: [], aiUsed: false };
     }
@@ -160,46 +184,84 @@ export class DecisionEngineService {
       )
       .join('\n---\n');
 
-    const result = await this.ai.reasonStructured(
-      {
-        systemPrompt:
-          'You are a careful code reviewer. Return JSON matching { "findings": [...] }. Only cite files present in the supplied context. Do not invent build/test results.',
-        userPrompt: `Context quality: ${bundle.contextQuality}\nLimitations: ${bundle.limitations.join('; ')}\n\nContext items:\n${contextPreview}`,
-      },
-      aiFindingsResponseSchema,
-    );
+    try {
+      const result = await this.ai.reasonStructured(
+        {
+          systemPrompt:
+            'You are a careful code reviewer. Return JSON matching { "findings": [...] }. Only cite files present in the supplied context. Do not invent build/test results.',
+          userPrompt: `Context quality: ${bundle.contextQuality}\nLimitations: ${bundle.limitations.join('; ')}\n\nContext items:\n${contextPreview}`,
+        },
+        aiFindingsResponseSchema,
+      );
 
-    if (!result) {
-      return { aiFindings: [], aiUsed: false };
-    }
-
-    // Validate AI findings cite files actually present in the context bundle; treat AI findings as potential_concern
-    const validated: ReviewFinding[] = (result.data.findings ?? [])
-      .filter((f) => knownFiles.has(f.filePath))
-      .map((f, idx) => ({
-        id: `ai:${bundle.headCommitSha}:${idx}:${f.filePath}`,
-        dimension: f.dimension,
-        classification: 'potential_concern',
-        severity: f.severity,
-        confidence: f.confidence,
-        title: f.title,
-        description: f.description,
-        whyItMatters: f.whyItMatters,
-        evidence: [
-          {
-            sourceType: 'ai_context_review',
-            filePath: f.filePath,
-            startLine: f.startLine,
-            explanation: f.explanation,
+      if (!result) {
+        return {
+          aiFindings: [],
+          aiUsed: false,
+          aiFailure: {
+            stage: 'ai_reasoning',
+            code: 'AI_INVALID_RESPONSE',
+            message:
+              'AI provider returned unparseable or schema-invalid output; deterministic results preserved.',
+            occurredAt: new Date().toISOString(),
           },
-        ],
-        origin: 'ai_reasoned',
-      }));
+          aiLimitation:
+            'AI reasoning returned an invalid response and was omitted; deterministic checks remain preserved.',
+        };
+      }
 
-    return { aiFindings: validated, aiUsed: true };
+      // Validate AI findings cite files actually present in the context bundle; treat AI findings as potential_concern
+      const validated: ReviewFinding[] = (result.data.findings ?? [])
+        .filter((f) => knownFiles.has(f.filePath))
+        .map((f, idx) => ({
+          id: `ai:${bundle.headCommitSha}:${idx}:${f.filePath}`,
+          dimension: f.dimension,
+          classification: 'potential_concern',
+          severity: f.severity,
+          confidence: f.confidence,
+          title: f.title,
+          description: f.description,
+          whyItMatters: f.whyItMatters,
+          evidence: [
+            {
+              sourceType: 'ai_context_review',
+              filePath: f.filePath,
+              startLine: f.startLine,
+              explanation: f.explanation,
+            },
+          ],
+          origin: 'ai_reasoned',
+        }));
+
+      return { aiFindings: validated, aiUsed: true };
+    } catch (err) {
+      const code =
+        err instanceof AppError
+          ? err.code
+          : err instanceof Error && err.name === 'TimeoutError'
+            ? 'AI_PROVIDER_TIMEOUT'
+            : 'AI_REASONING_ERROR';
+      const message =
+        err instanceof Error ? err.message : 'AI reasoning failed unexpectedly';
+      return {
+        aiFindings: [],
+        aiUsed: false,
+        aiFailure: {
+          stage: 'ai_reasoning',
+          code,
+          message,
+          occurredAt: new Date().toISOString(),
+        },
+        aiLimitation:
+          'AI reasoning failed and was omitted from this evaluation; deterministic checks remain preserved.',
+      };
+    }
   }
 
-  private buildChangeSummary(input: DecisionEvaluationInput): ChangeSummary {
+  private buildChangeSummary(
+    input: DecisionEvaluationInput,
+    evaluationCoverage: EvaluationCoverage,
+  ): ChangeSummary {
     const changedFiles = Array.from(
       new Set(
         input.contextBundle.items
@@ -222,6 +284,7 @@ export class DecisionEngineService {
       affectedComponents: input.impactReport?.affectedComponents ?? [],
       impactedFilesCount: input.impactReport?.summary.impactedFilesCount ?? 0,
       impactedTestsCount: input.impactReport?.summary.impactedTestsCount ?? 0,
+      evaluationCoverage,
       ...(prMeta ? { prIntent: prMeta.content } : {}),
     };
   }

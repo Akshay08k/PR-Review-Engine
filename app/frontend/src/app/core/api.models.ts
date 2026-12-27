@@ -94,11 +94,29 @@ export interface ReviewFinding {
   origin: 'deterministic' | 'ai_reasoned';
 }
 
+export type DimensionStatus =
+  | 'evaluated'
+  | 'partially_evaluated'
+  | 'not_evaluated';
+
 export interface DimensionAssessment {
   dimension: EvaluationDimension;
-  status: 'evaluated' | 'not_evaluated';
+  status: DimensionStatus;
   score: number | null;
   rationale: string;
+}
+
+export interface EvaluationCoverage {
+  build: boolean;
+  typecheck: boolean;
+  lint: boolean;
+  test: boolean;
+  staticAnalysis: boolean;
+  aiReasoning: boolean;
+  diffPatternScan: boolean;
+  impactGraphAnalysis: boolean;
+  sufficientForApproval: boolean;
+  missingVerificationAreas: string[];
 }
 
 export interface ImpactEvidence {
@@ -151,6 +169,7 @@ export interface ChangeSummary {
   impactedFilesCount: number;
   impactedTestsCount: number;
   prIntent?: string;
+  evaluationCoverage?: EvaluationCoverage;
 }
 
 export interface PartialFailureRecord {
@@ -180,6 +199,7 @@ export interface PersistedPrReviewRecord {
   limitations: string[];
   partialFailures: PartialFailureRecord[];
   aiUsed: boolean;
+  evaluationCoverage?: EvaluationCoverage;
   createdAt: string;
   updatedAt: string;
 }

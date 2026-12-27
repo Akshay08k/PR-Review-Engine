@@ -43,6 +43,7 @@ export class OpenAiCompatibleAdapter implements AiProviderAdapter {
         'Content-Type': 'application/json',
         Authorization: `Bearer ${apiKey}`,
       },
+      signal: AbortSignal.timeout(30_000),
       body: JSON.stringify({
         model,
         temperature: request.temperature ?? 0.1,

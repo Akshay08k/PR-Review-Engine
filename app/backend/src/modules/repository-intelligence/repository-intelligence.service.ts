@@ -74,6 +74,26 @@ export class RepositoryIntelligenceService {
     ref = 'HEAD',
   ): Promise<ScanRepositoryResult> {
     const repo = await this.getRepositoryOrThrow(repositoryId);
+    const resolved = await this.git.resolveRevision(repo.rootPath, ref);
+    const existingRevision = await this.repository.findRevision(
+      repo.id,
+      resolved.commitSha,
+    );
+
+    if (existingRevision) {
+      const existingFiles = await this.repository.listFilesForRevision(
+        existingRevision.id,
+      );
+      if (existingFiles.length === existingRevision.fileCount) {
+        return {
+          repository: repo,
+          revision: existingRevision,
+          alreadyScanned: true,
+          files: existingFiles,
+        };
+      }
+    }
+
     const snapshot = await this.scanner.scanAtRevision(repo.rootPath, ref);
     const saved = await this.repository.saveScanResult(
       repo.id,

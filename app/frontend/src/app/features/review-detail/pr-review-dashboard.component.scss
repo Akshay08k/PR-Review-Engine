@@ -159,6 +159,13 @@
   border: 1px solid var(--border);
 }
 
+.coverage-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  margin-top: 0.65rem;
+}
+
 .dimensions-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
@@ -171,6 +178,11 @@
   border-radius: 8px;
   border: 1px solid var(--border);
   background: var(--surface-alt);
+
+  &.dim-partial {
+    border-style: dashed;
+    border-color: rgba(245, 158, 11, 0.55);
+  }
 
   &.dim-unevaluated {
     opacity: 0.78;

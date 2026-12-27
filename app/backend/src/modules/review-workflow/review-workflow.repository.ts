@@ -256,6 +256,7 @@ export class ReviewWorkflowRepository {
       limitations: row.limitations ?? [],
       partialFailures: row.partial_failures ?? [],
       aiUsed: Boolean(row.ai_used),
+      evaluationCoverage: row.change_summary?.evaluationCoverage,
       createdAt: new Date(row.created_at),
       updatedAt: new Date(row.updated_at),
     };

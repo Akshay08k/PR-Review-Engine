@@ -1,4 +1,6 @@
+import { HttpStatus } from '@nestjs/common';
 import { AiService } from '../src/infrastructure/ai/ai.service';
+import { AppError } from '../src/infrastructure/errors/app.error';
 import { ContextEngineService } from '../src/modules/context-engine/context-engine.service';
 import { PreparedContextBundle } from '../src/modules/context-engine/context-engine.types';
 import { DecisionEngineService } from '../src/modules/decision-engine/decision-engine.service';
@@ -70,8 +72,17 @@ describe('Phase 7 — Decision Engine Evaluation, Evidence & Blocker Override', 
   const dummyImpact = {} as ImpactAnalysisService;
 
   it('does not penalize missing business requirements (Missing context != defect)', async () => {
+    const passingAi = {
+      isAvailable: () => true,
+      reasonStructured: jest.fn().mockResolvedValue({
+        provider: 'openai_compatible',
+        model: 'test-model',
+        data: { findings: [] },
+      }),
+    } as unknown as AiService;
+
     const engine = new DecisionEngineService(
-      disabledAi,
+      passingAi,
       dummyContext,
       dummyImpact,
     );
@@ -79,6 +90,12 @@ describe('Phase 7 — Decision Engine Evaluation, Evidence & Blocker Override', 
     const report = await engine.evaluate({
       contextBundle: makeBundle(),
       deterministicChecks: [
+        {
+          name: 'tsc-build',
+          category: 'build',
+          passed: true,
+          summary: 'Build passed',
+        },
         {
           name: 'unit-tests',
           category: 'test',
@@ -93,6 +110,7 @@ describe('Phase 7 — Decision Engine Evaluation, Evidence & Blocker Override', 
     );
     expect(businessDim?.status).toBe('not_evaluated');
     expect(businessDim?.score).toBeNull();
+    expect(report.evaluationCoverage.sufficientForApproval).toBe(true);
     expect(report.score).toBe(100);
     expect(report.blockerOverrideApplied).toBe(false);
     expect(report.recommendation).toBe('approve');
@@ -106,8 +124,17 @@ describe('Phase 7 — Decision Engine Evaluation, Evidence & Blocker Override', 
   });
 
   it('enforces critical finding override even when aggregate score is high', async () => {
+    const passingAi = {
+      isAvailable: () => true,
+      reasonStructured: jest.fn().mockResolvedValue({
+        provider: 'openai_compatible',
+        model: 'test-model',
+        data: { findings: [] },
+      }),
+    } as unknown as AiService;
+
     const engine = new DecisionEngineService(
-      disabledAi,
+      passingAi,
       dummyContext,
       dummyImpact,
     );
@@ -146,7 +173,13 @@ describe('Phase 7 — Decision Engine Evaluation, Evidence & Blocker Override', 
       ],
     });
 
-    const report = await engine.evaluate({ contextBundle: bundle });
+    const report = await engine.evaluate({
+      contextBundle: bundle,
+      deterministicChecks: [
+        { name: 'build', category: 'build', passed: true, summary: 'Passed' },
+        { name: 'tests', category: 'test', passed: true, summary: 'Passed' },
+      ],
+    });
 
     expect(report.score).toBeGreaterThanOrEqual(80);
     expect(report.blockerOverrideApplied).toBe(true);
@@ -267,5 +300,130 @@ describe('Phase 7 — Decision Engine Evaluation, Evidence & Blocker Override', 
     );
     expect(aiFinding?.origin).toBe('ai_reasoned');
     expect(aiFinding?.classification).toBe('potential_concern');
+  });
+
+  it('marks unverified dimensions partially_evaluated without 100/100 and routes to needs_review', async () => {
+    const engine = new DecisionEngineService(
+      disabledAi,
+      dummyContext,
+      dummyImpact,
+    );
+
+    const report = await engine.evaluate({
+      contextBundle: makeBundle({
+        items: [makeBundle().items[0]],
+      }),
+    });
+
+    const techDim = report.dimensionAssessments.find(
+      (d) => d.dimension === 'technical_correctness',
+    );
+    const logicDim = report.dimensionAssessments.find(
+      (d) => d.dimension === 'logic_behavior',
+    );
+    const qualityDim = report.dimensionAssessments.find(
+      (d) => d.dimension === 'code_quality',
+    );
+
+    expect(techDim?.status).toBe('partially_evaluated');
+    expect(techDim?.score).toBeNull();
+    expect(logicDim?.status).toBe('partially_evaluated');
+    expect(logicDim?.score).toBeNull();
+    expect(qualityDim?.status).toBe('partially_evaluated');
+    expect(qualityDim?.score).toBeNull();
+    expect(report.evaluationCoverage.sufficientForApproval).toBe(false);
+    expect(report.recommendation).toBe('needs_review');
+  });
+
+  it('routes critical potential concerns to needs_review rather than automatic confirmed request_changes', async () => {
+    const criticalConcernAi = {
+      isAvailable: () => true,
+      reasonStructured: jest.fn().mockResolvedValue({
+        provider: 'openai_compatible',
+        model: 'test-model',
+        data: {
+          findings: [
+            {
+              dimension: 'logic_behavior',
+              severity: 'critical',
+              confidence: 'medium',
+              title: 'Potential role check mismatch',
+              description: 'Role casing may reject valid HR tokens.',
+              whyItMatters: 'Authorization check could fail.',
+              filePath: 'src/service.ts',
+              startLine: 2,
+              explanation: 'Changed role string detected in diff.',
+            },
+          ],
+        },
+      }),
+    } as unknown as AiService;
+
+    const engine = new DecisionEngineService(
+      criticalConcernAi,
+      dummyContext,
+      dummyImpact,
+    );
+
+    const report = await engine.evaluate({
+      contextBundle: makeBundle(),
+      deterministicChecks: [
+        { name: 'build', category: 'build', passed: true, summary: 'Passed' },
+        { name: 'tests', category: 'test', passed: true, summary: 'Passed' },
+      ],
+    });
+
+    expect(report.blockerOverrideApplied).toBe(false);
+    expect(report.score).toBeGreaterThanOrEqual(80);
+    expect(report.recommendation).toBe('needs_review');
+  });
+
+  it('degrades gracefully when AI provider throws and preserves deterministic findings', async () => {
+    const failingAi = {
+      isAvailable: () => true,
+      reasonStructured: jest
+        .fn()
+        .mockRejectedValue(
+          new AppError('AI gateway unavailable', 'AI_PROVIDER_ERROR', HttpStatus.BAD_GATEWAY),
+        ),
+    } as unknown as AiService;
+
+    const engine = new DecisionEngineService(
+      failingAi,
+      dummyContext,
+      dummyImpact,
+    );
+
+    const report = await engine.evaluate({
+      contextBundle: makeBundle({
+        items: [
+          {
+            id: 'diff-log',
+            sourceType: 'pr_diff',
+            sourceId: 'f1',
+            filePath: 'src/handler.ts',
+            explicitOrInferred: 'explicit',
+            retrievalReason: 'PR diff',
+            commitSha: 'abcdef1234567',
+            reliability: 'high',
+            priorityScore: 100,
+            estimatedTokens: 30,
+            content: '@@ -1,1 +1,2 @@\n+console.log("trace");',
+          },
+        ],
+      }),
+    });
+
+    expect(report.aiUsed).toBe(false);
+    expect(report.partialFailures).toEqual([
+      expect.objectContaining({
+        stage: 'ai_reasoning',
+        code: 'AI_PROVIDER_ERROR',
+      }),
+    ]);
+    expect(report.findings.some((f) => f.title.includes('console.log'))).toBe(
+      true,
+    );
+    expect(report.recommendation).toBe('needs_review');
   });
 });

@@ -12,7 +12,8 @@ FROM node:22-alpine AS runner
 WORKDIR /app
 ENV NODE_ENV=production
 
-RUN apk add --no-cache git
+RUN apk add --no-cache git ripgrep \
+  && git config --system --add safe.directory '*'
 
 COPY package.json package-lock.json* ./
 RUN npm ci --omit=dev

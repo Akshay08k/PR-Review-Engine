@@ -28,7 +28,6 @@ export class ReviewWorkerRunner implements OnModuleInit, OnModuleDestroy {
     this.timer = setInterval(() => {
       void this.tick();
     }, intervalMs);
-    this.timer.unref();
     this.logger.info({ intervalMs }, 'Review worker polling started');
   }
 

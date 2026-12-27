@@ -1,4 +1,4 @@
-<section class="review-page">
+  <section class="review-page">
   <div class="top-bar">
     <a routerLink="/" class="back-link">← Back to Repositories</a>
     <button
@@ -114,13 +114,43 @@
 
       <div class="card">
         <h2>Evaluation Dimensions</h2>
+        @if ((review.evaluationCoverage ?? review.changeSummary.evaluationCoverage); as cov) {
+          <div class="coverage-strip">
+            <span class="badge" [class.badge-success]="cov.build" [class.badge-neutral]="!cov.build">
+              Build: {{ cov.build ? 'Ran' : 'Not Run' }}
+            </span>
+            <span class="badge" [class.badge-success]="cov.typecheck" [class.badge-neutral]="!cov.typecheck">
+              Typecheck: {{ cov.typecheck ? 'Ran' : 'Not Run' }}
+            </span>
+            <span class="badge" [class.badge-success]="cov.lint" [class.badge-neutral]="!cov.lint">
+              Lint: {{ cov.lint ? 'Ran' : 'Not Run' }}
+            </span>
+            <span class="badge" [class.badge-success]="cov.test" [class.badge-neutral]="!cov.test">
+              Tests: {{ cov.test ? 'Ran' : 'Not Run' }}
+            </span>
+            <span class="badge" [class.badge-success]="cov.aiReasoning" [class.badge-warn]="!cov.aiReasoning">
+              AI Reasoning: {{ cov.aiReasoning ? 'Ran' : 'Not Run' }}
+            </span>
+            @if (!cov.sufficientForApproval) {
+              <span class="badge badge-warn">Verification Insufficient for Auto-Approval</span>
+            }
+          </div>
+        }
         <div class="dimensions-grid">
           @for (dim of review.dimensionAssessments; track dim.dimension) {
-            <div class="dim-item" [class.dim-unevaluated]="dim.status === 'not_evaluated'">
+            <div
+              class="dim-item"
+              [class.dim-partial]="dim.status === 'partially_evaluated'"
+              [class.dim-unevaluated]="dim.status === 'not_evaluated'"
+            >
               <div class="dim-top">
                 <strong>{{ formatLabel(dim.dimension) }}</strong>
                 @if (dim.status === 'evaluated' && dim.score !== null) {
-                  <span class="badge badge-neutral">{{ dim.score }}/100</span>
+                  <span class="badge badge-success">Evaluated · {{ dim.score }}/100</span>
+                } @else if (dim.status === 'partially_evaluated') {
+                  <span class="badge badge-warn">
+                    Partially Evaluated@if (dim.score !== null) { · {{ dim.score }}/100}
+                  </span>
                 } @else {
                   <span class="badge badge-outline">Not Evaluated</span>
                 }

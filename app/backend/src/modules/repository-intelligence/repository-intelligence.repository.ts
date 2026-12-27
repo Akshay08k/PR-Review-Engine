@@ -28,6 +28,7 @@ interface RevisionRow {
   commit_message: string | null;
   committed_at: Date | null;
   scanned_at: Date;
+  indexed_at?: Date | null;
   file_count: number;
 }
 
@@ -256,6 +257,7 @@ export class RepositoryIntelligenceRepository {
       commitMessage: row.commit_message,
       committedAt: row.committed_at ? new Date(row.committed_at) : null,
       scannedAt: new Date(row.scanned_at),
+      indexedAt: row.indexed_at ? new Date(row.indexed_at) : null,
       fileCount: Number(row.file_count),
     };
   }

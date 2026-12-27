@@ -16,6 +16,7 @@ export interface RepositoryRevisionRecord {
   commitMessage: string | null;
   committedAt: Date | null;
   scannedAt: Date;
+  indexedAt?: Date | null;
   fileCount: number;
 }
 

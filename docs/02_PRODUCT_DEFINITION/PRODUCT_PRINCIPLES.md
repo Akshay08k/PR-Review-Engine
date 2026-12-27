@@ -73,3 +73,27 @@ Confirmed capabilities are implemented and verified module by module (**Build â†
 ## 18. Modular, language-agnostic analysis with specialized analyzers
 
 Build the application backend in a primary language (`TypeScript` with `NestJS` on `Node.js LTS`) using a modular architecture, while keeping Repository Intelligence language-agnosticâ€”combining common syntax-level parsing (`Tree-sitter`) with specialized semantic analyzers (such as `Roslyn` for C#) where deeper semantic understanding is needed.
+
+## 19. Evidence over assumptions
+
+Evaluation dimensions and findings must reflect checks and reasoning that actually ran. Absence of findings without executed verification must not be reported as verified correctness.
+
+## 20. Uncertainty over false confidence
+
+When verification coverage or behavioral context is incomplete, the engine must surface `not_evaluated` / `partially_evaluated` status and recommend human review (`needs_review`) rather than issuing optimistic high scores or approvals.
+
+## 21. Behavioral impact over dependency proximity
+
+Impact analysis must distinguish structural/identifier references from genuine behavioral break risk so reviewers focus on real exposure rather than dependency counts.
+
+## 22. Verified findings over unsupported AI opinions
+
+AI-generated findings must be deterministically validated against actual repository files, lines, and symbols before influencing scores or recommendations.
+
+## 23. Human accountability over automated approval
+
+The engine assists human decision-making and escalates unverified changes or critical blockers rather than approving changes automatically without adequate proof.
+
+## 24. Meaningful review outcomes over technical statistics
+
+Summaries, impact views, and recommendations must explain what changed, why it matters, and what action the developer should take rather than exposing raw file or reference counters alone.

@@ -109,3 +109,29 @@ A high score must not hide a critical issue. The final model should make serious
 - How should AI-generated findings be validated?
 
 Do not invent final weights, score thresholds, or approval rules.
+
+---
+
+## 9. Evaluation honesty, recommendation rules, and hybrid intelligence (`Product-Alignment Target — Planned`)
+
+The `2026-12-25` Product Reality Review (`docs/PRODUCT_REALITY_REVIEW.md`) identified critical gaps in the Phase 7 implementation (`scoring-model.ts`, `decision-engine.service.ts`): unevaluated `technical_correctness`, `logic_behavior`, and `code_quality` dimensions currently default to `100/100` (`evaluated`), AI reasoning is a single disabled-by-default prompt without `impactReport`, and AI line/snippet claims lack deterministic verification. The following requirements govern **Milestones A1–A5** in `docs/PRODUCT_ALIGNMENT_ROADMAP.md` (`Planned` / `Ready`, not yet implemented):
+
+### Evaluation honesty (`Verified — Milestone A1`)
+- No evidence is **not** evidence of correctness.
+- Unevaluated or pattern-only dimensions must not receive misleading `100/100` `evaluated` scores.
+- Evaluation status (`evaluated`, `partially_evaluated`, `not_evaluated`) and numerical score are separate concepts.
+- Evaluation coverage must explicitly record which deterministic checks (`build`, `typecheck`, `test`, `static_analysis`) and AI reasoning passes actually ran.
+
+### Recommendation rules (`Preserved + Planned Refinements — Milestone A1 / A5`)
+- Confirmed `critical` defects trigger `request_changes` via critical blocker override (`blockerOverrideApplied`).
+- Confirmed `high`-severity defects can trigger `request_changes`.
+- `potential_concern` must remain clearly distinguishable from `confirmed_finding`.
+- Insufficient verification coverage must lead to `needs_review` when approval (`approve` / `approve_with_comments`) cannot be justified by actual executed checks or verified reasoning.
+- Aggregate scores must never override critical blockers.
+
+### Hybrid intelligence pipeline (`Planned — Milestones A2, A4, A5`)
+- **Deterministic checks** establish verifiable build, test, and static facts.
+- **AI reasoning** synthesizes PR change understanding and reasons contextually over diffs, retrieved repository context, and behavioral impact (`ImpactAnalysisReport`).
+- **Evidence verification** deterministically checks file existence, line ranges, snippets, and symbols against actual source code at the commit before publishing or escalating AI findings.
+- **Finding consolidation** deduplicates and ranks deterministic and verified AI findings without silencing genuine defects.
+- **Final recommendations** explain both supporting evidence and explicit verification limitations.

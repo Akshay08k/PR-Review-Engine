@@ -59,11 +59,36 @@ export interface DeterministicCheckInput {
   line?: number;
 }
 
+export type DimensionStatus =
+  | 'evaluated'
+  | 'partially_evaluated'
+  | 'not_evaluated';
+
 export interface DimensionAssessment {
   dimension: EvaluationDimension;
-  status: 'evaluated' | 'not_evaluated';
+  status: DimensionStatus;
   score: number | null;
   rationale: string;
+}
+
+export interface EvaluationCoverage {
+  build: boolean;
+  typecheck: boolean;
+  lint: boolean;
+  test: boolean;
+  staticAnalysis: boolean;
+  aiReasoning: boolean;
+  diffPatternScan: boolean;
+  impactGraphAnalysis: boolean;
+  sufficientForApproval: boolean;
+  missingVerificationAreas: string[];
+}
+
+export interface DecisionPartialFailure {
+  stage: 'impact_analysis' | 'ai_reasoning';
+  code: string;
+  message: string;
+  occurredAt: string;
 }
 
 export interface ChangeSummary {
@@ -74,6 +99,7 @@ export interface ChangeSummary {
   impactedFilesCount: number;
   impactedTestsCount: number;
   prIntent?: string;
+  evaluationCoverage?: EvaluationCoverage;
 }
 
 export interface DecisionEvaluationInput {
@@ -98,7 +124,9 @@ export interface PrDecisionReport {
   blockerOverrideApplied: boolean;
   blockers: ReviewFinding[];
   limitations: string[];
+  partialFailures: DecisionPartialFailure[];
   contextQuality: ContextQualityTier;
   aiUsed: boolean;
+  evaluationCoverage: EvaluationCoverage;
   evaluatedAt: string;
 }

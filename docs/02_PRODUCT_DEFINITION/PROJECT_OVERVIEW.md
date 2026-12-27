@@ -4,7 +4,7 @@
 
 The PR Review Engine is intended to help human reviewers make faster, more consistent, evidence-based decisions about Pull Requests.
 
-It is not intended to be merely an LLM prompt that receives a diff and returns review comments. The product direction is to understand a change in the context of the surrounding software system, evaluate the available evidence, identify potential defects and risks, and provide an explainable assessment.
+It is not intended to be merely an LLM prompt that receives a diff and returns review comments, nor a Git diff analyzer that merely lists changed files and displays dependency counts. The product direction is to understand the meaning of code changes in the context of the surrounding software system, investigate their behavioral consequences, evaluate deterministic and reasoned evidence, identify and validate potential defects, and explain defensible review decisions.
 
 The engine should assist reviewers. It should not present uncertain AI conclusions as facts or silently replace human accountability.
 
@@ -33,11 +33,13 @@ The product should:
 
 1. Start from the PR and identify what changed.
 2. Discover relevant context from available sources.
-3. distinguish explicit facts, inferred context, and unknowns.
-4. Evaluate the change using suitable deterministic checks and reasoned analysis.
-5. Record findings with supporting evidence.
-6. Produce an explainable assessment and recommendation.
-7. Communicate review limitations when context or evidence is missing.
+3. Distinguish explicit facts, inferred context, and unknowns.
+4. Evaluate the change using suitable deterministic checks and context-aware AI reasoning grounded in source evidence.
+5. Validate findings against actual source code and record supporting evidence.
+6. Produce an explainable assessment, actionable review guidance, and defensible recommendation.
+7. Communicate review limitations and unverified dimensions transparently when context or evidence is missing.
+
+> **Product Reality & Alignment:** For an audit of the current Phase 0–11 implementation against this vision and the active intelligence-alignment milestones (`A1`–`A6`), see `docs/PRODUCT_REALITY_REVIEW.md` and `docs/PRODUCT_ALIGNMENT_ROADMAP.md`.
 
 ## 4. Core product pillars
 

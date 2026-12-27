@@ -4,12 +4,13 @@
 
 Before proposing changes or implementation:
 
-1. Read `README.md`.
-2. Read `docs/02_PRODUCT_DEFINITION/PROJECT_OVERVIEW.md`.
-3. Read `docs/02_PRODUCT_DEFINITION/PRODUCT_PRINCIPLES.md`.
+1. Read `README.md` and `AGENTS.md`.
+2. Read `docs/02_PRODUCT_DEFINITION/PROJECT_OVERVIEW.md` and `docs/02_PRODUCT_DEFINITION/PRODUCT_PRINCIPLES.md`.
+3. Read `docs/PRODUCT_REALITY_REVIEW.md` and `docs/PRODUCT_ALIGNMENT_ROADMAP.md` (alongside `docs/DEVELOPMENT_ROADMAP.md`).
 4. Read the relevant engine document (`docs/03_ENGINE_DESIGN/CONTEXT_ENGINE.md`, `docs/03_ENGINE_DESIGN/DECISION_ENGINE.md`).
 5. Read `docs/04_DISCOVERY/OPEN_QUESTIONS.md`.
 6. Read the latest `docs/01_PROJECT_GOVERNANCE/PROGRESS.md`.
+7. **Always inspect existing implementation** in `app/` before changing code or assuming capability status.
 
 ## 2. Preserve iterative implementation & decision discipline
 
@@ -25,7 +26,7 @@ The current product discussion is focused on:
 - Evidence-based PR evaluation.
 - Explainable findings, scoring, and recommendations.
 
-Security and permissions architecture has been deferred. Do not make it the focus of unrelated work, but do not imply that it has been solved.
+Foundational security controls (`SecurityModule`, secret redaction, Git path sanitization) were implemented in Phase 11, while enterprise compliance, external AI data-egress policies, and retention SLAs remain `Deferred` in `docs/04_DISCOVERY/OPEN_QUESTIONS.md`. Keep unrelated security changes out of scope for alignment milestones.
 
 ## 4. Make uncertainty explicit
 
@@ -64,6 +65,13 @@ For each update:
 
 If a task requires choosing between materially different product directions or technical architectures and the choice has not been made, present the options and trade-offs rather than silently choosing one.
 
-## 8. Implementation readiness
+## 8. Implementation discipline & Product-Alignment rules
 
-Implement confirmed modules iteratively one module at a time (`Build → Observe → Evaluate → Refine → Integrate`), testing each module independently and inspecting actual runtime outputs before integrating. Do not implement deferred decisions without a concrete need exposed by implementation and explicit direction from the project owner.
+1. Always inspect existing implementation before changing code.
+2. Consult `docs/PRODUCT_REALITY_REVIEW.md` for known product gaps and `docs/PRODUCT_ALIGNMENT_ROADMAP.md` for Product-Alignment milestones (`A1`–`A6`).
+3. Follow the active milestone and its acceptance criteria (`A1` next; `Not Started`), and do **not** automatically start the next milestone after completing one.
+4. Preserve the existing architecture unless evidence justifies a change, and implement confirmed capabilities iteratively (**Build → Observe → Evaluate → Refine → Integrate**).
+5. Never mark functionality verified without running appropriate tests and inspecting runtime outputs.
+6. Strictly distinguish `Implemented and Verified`, `Implemented but Not Verified`, `Partially Implemented`, `Mocked / Placeholder`, and `Missing` capabilities.
+7. Do not confuse dependency relationships with actual behavioral impact, and do not treat the absence of findings as proof of correctness.
+8. Keep documentation (`PROGRESS.md`, roadmaps, engine design docs) synchronized with verified implementation changes. Do not implement deferred decisions without concrete evidence and explicit approval.

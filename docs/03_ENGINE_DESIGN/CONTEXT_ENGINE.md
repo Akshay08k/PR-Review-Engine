@@ -272,4 +272,27 @@ These are design considerations, not a finalized schema.
 
 ## 13. Current boundary
 
-Security, repository permissions, data handling, tenant isolation, and compliance are important but intentionally deferred for a separate design discussion. This document does not authorize access to any repository or external system.
+Security, repository permissions, data handling, tenant isolation, and compliance SLAs are governed outside Context Engine design (foundational tenant/token/redaction controls implemented in Phase 11; enterprise compliance/policies remain `Deferred` in `docs/04_DISCOVERY/OPEN_QUESTIONS.md`).
+
+---
+
+## 14. Audited limitations & target AI context contract (`2026-12-25` Alignment)
+
+Per `docs/PRODUCT_REALITY_REVIEW.md`, the Phase 5 Context Engine implementation (`context-engine.service.ts`) enforces commit-specific sessions, cache reuse, checkpoints, and `RolloverState`, but has structural retrieval limitations that constrain downstream AI reasoning:
+
+### Audited retrieval & handoff limitations (`Current Baseline`)
+- **Arbitrary file excerpt truncation:** Cached file payloads truncate to the first `8,000` characters (`loadFileViaCache`), and Decision Engine AI reasoning slices items again to the first `15` bundle items at `1,500` characters each.
+- **Missing hunk-centered context:** Full enclosing function/method/component bodies and local definitions around changed diff hunks are not selectively sliced.
+- **Missing effective API/DTO contract matching:** Cross-layer consumers (such as backend controller endpoints/DTOs paired with frontend API clients) are not semantically matched; JS/TS relative-import resolution (`KnowledgeRepository.resolveRelativeImport`) ignores C# `using` directives and path aliases.
+- **Incomplete test discovery:** `findMatchingTestPaths` matches test files primarily by filename basename substrings rather than symbol references, imports, or callers.
+- **Metadata-only rollover & unused multi-batch consumption:** `ContextBatchingService.buildRolloverState` records batch metadata, yet downstream AI reasoning does not iterate across batches or consume `RolloverState` continuity.
+
+### Intended context output for downstream AI reasoning (`Planned — Milestone A3`, not yet implemented)
+To support **Milestones A2–A5** (`docs/PRODUCT_ALIGNMENT_ROADMAP.md`), the prepared bundle delivered to downstream AI reasoning should provide:
+- Changed code and unified diff hunks.
+- Enclosing symbols and method/class/component bodies around modified lines.
+- Relevant callers and callees (and call-site snippets).
+- Related API, DTO, schema, and authorization contracts.
+- Matching tests discovered via symbol/reference relationships as well as naming.
+- Relevant `Context History` and `Feedback Learning` conventions.
+- Explicit context limitations, coverage gaps, and evidence provenance (`explicit` vs `inferred`, exact commit/file/line pointers).

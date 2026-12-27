@@ -58,7 +58,14 @@ export class AiService {
       userPrompt: userRedacted.redactedText,
     });
     const jsonText = this.extractJson(response.content);
-    const parsed = schema.safeParse(JSON.parse(jsonText));
+    let parsedJson: unknown;
+    try {
+      parsedJson = JSON.parse(jsonText);
+    } catch {
+      return null;
+    }
+
+    const parsed = schema.safeParse(parsedJson);
     if (!parsed.success) {
       return null;
     }

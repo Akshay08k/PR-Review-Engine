@@ -5,9 +5,9 @@ This file consolidates working context, architectural boundaries, and developmen
 ## 1. Project Identity & Current Status
 
 - **Project:** PR Review Engine
-- **Stage:** Iterative module-by-module implementation (`Build → Observe → Evaluate → Refine → Integrate`), shifted from initial product discovery on `2026-12-10` per `docs/01_PROJECT_GOVERNANCE/PROGRESS.md`.
-- **Repository contents:** Documentation baseline only so far; module-by-module implementation is beginning (do not mark any module implemented or verified without code and test evidence).
-- **Vision (`docs/02_PRODUCT_DEFINITION/PROJECT_OVERVIEW.md`):** Help human reviewers make faster, more consistent, evidence-based PR decisions. This is **not** a thin LLM diff-comment wrapper and **not** a replacement for human accountability.
+- **Stage:** Product-Alignment Implementation (`Product-Alignment Track` Milestones `A1`–`A6` in `docs/PRODUCT_ALIGNMENT_ROADMAP.md`) building on the verified Phases 0–11 foundational baseline (`docs/DEVELOPMENT_ROADMAP.md`).
+- **Repository status:** Phases 0–11 foundational modules and `app/` (`NestJS` backend + `Angular` frontend + `PostgreSQL` migrations `001`–`009`) are verified, and **Milestone A1 (`Epistemic Honesty & Graceful Degradation`)** is `Verified` (`2026-12-25`). Based on `docs/PRODUCT_REALITY_REVIEW.md`, **Milestone A2 (`AI-Powered Change Understanding`)** is the next active task (`Ready`, `Not Started`).
+- **Vision (`docs/02_PRODUCT_DEFINITION/PROJECT_OVERVIEW.md`):** Help human reviewers make faster, more consistent, evidence-based PR decisions. We are building an AI-powered **PR Review Decision Engine**, **not** another Git diff viewer with an AI-generated summary and **not** a replacement for human accountability.
 - **Confirmed Development Direction:**
   1. Implement architectural decisions that are already confirmed.
   2. Develop the system module by module.
@@ -37,35 +37,22 @@ Read relevant documents before modifying a module:
 
 1. `README.md` — Entry point, scope boundaries, reading order, and status vocabulary.
 2. `docs/02_PRODUCT_DEFINITION/PROJECT_OVERVIEW.md` — Vision, problem statement, core components, and non-goals.
-3. `docs/02_PRODUCT_DEFINITION/PRODUCT_PRINCIPLES.md` — Agreed guiding principles (1–18).
-4. `docs/03_ENGINE_DESIGN/CONTEXT_ENGINE.md` — Context Engine responsibilities, 3-layer Context Management, large-PR batching/rollover, failure handling, and retention.
-5. `docs/03_ENGINE_DESIGN/DECISION_ENGINE.md` — Decision Engine evaluation dimensions, evidence types, finding classification, and open scoring questions.
-6. `docs/04_DISCOVERY/OPEN_QUESTIONS.md` — Confirmed, Under Implementation, Deferred, and Newly Identified questions.
-7. `docs/01_PROJECT_GOVERNANCE/PROGRESS.md` — Implementation-oriented progress tracker and update log.
-8. `docs/01_PROJECT_GOVERNANCE/AGENT_GUIDE.md` — Contributor and AI agent rules.
+3. `docs/02_PRODUCT_DEFINITION/PRODUCT_PRINCIPLES.md` — Agreed guiding principles (1–24).
+4. `docs/PRODUCT_REALITY_REVIEW.md` — Historical `2026-12-25` product audit comparing current code against product vision and defining the capability gap matrix and `HRMS PR #1` benchmark.
+5. `docs/PRODUCT_ALIGNMENT_ROADMAP.md` — Execution source of truth for the Product-Alignment Track (Milestones `A1`–`A6`).
+6. `docs/DEVELOPMENT_ROADMAP.md` — Historical foundational technical implementation roadmap (Phases `0`–`13`).
+7. `docs/03_ENGINE_DESIGN/CONTEXT_ENGINE.md` — Context Engine responsibilities, 3-layer Context Management, current retrieval gaps, and downstream AI context requirements.
+8. `docs/03_ENGINE_DESIGN/DECISION_ENGINE.md` — Decision Engine evaluation dimensions, evaluation honesty, recommendation rules, hybrid intelligence pipeline, and open scoring questions.
+9. `docs/04_DISCOVERY/OPEN_QUESTIONS.md` — Confirmed, Under Implementation, Deferred, and Newly Identified questions.
+10. `docs/01_PROJECT_GOVERNANCE/PROGRESS.md` — Current project checkpoint and update log.
+11. `docs/01_PROJECT_GOVERNANCE/AGENT_GUIDE.md` — Contributor and AI agent rules.
 
 ---
 
 ## 3. Agreed / Established Product Principles (`docs/02_PRODUCT_DEFINITION/PRODUCT_PRINCIPLES.md`)
 
-1. **Review with existing context:** Work effectively whether context is rich or minimal beyond the diff.
-2. **Context is discovered, not only supplied:** Start from the PR and discover relevant context rather than forcing manual attachments.
-3. **Missing context ≠ defect:** Unverifiable behavior (e.g., no linked business requirement) must be reported as not independently verifiable, not penalized with a defect or failing score.
-4. **Separate facts, inferences, and unknowns:** Make evidence provenance explicit; never present uncertain inferences as confirmed defects.
-5. **Findings require evidence:** Explain what is wrong or potentially wrong, why it matters, and cite supporting files, lines, tests, requirements, schemas, or history.
-6. **Prefer deterministic evidence:** Use suitable deterministic tools for build, test execution, and static analysis rather than asking an LLM to guess results.
-7. **Distinguish defects from concerns:** When expected behavior cannot be established, report a potential concern or unanswered question.
-8. **Avoid indiscriminate collection:** Retrieve context relevant to the change and review question; do not ingest everything blindly.
-9. **Scores must not hide blockers:** High aggregate scores must not neutralize critical defects.
-10. **More than an LLM API wrapper:** Value comes from discovery, evidence gathering, evaluation orchestration, validation, explainability, and decision support.
-11. **Context must be commit-specific:** PR-specific context must be tied to an exact commit; a new commit must not silently reuse a previous commit's PR-specific context.
-12. **Reuse must not compromise freshness:** Reusable structural context may be shared only after validating identity and freshness; stale entries must be refreshed.
-13. **Large workloads must be manageable:** Break large PRs (including 400+ file PRs) into manageable processing units.
-14. **Context processing must not depend on one AI context window:** Support rollover while keeping original evidence and structured intermediate results accessible.
-15. **Context lifecycle must be independently managed:** Temporary PR sessions, reusable structural cache, and historical context have independent retention and cleanup lifecycles.
-16. **Repository intelligence is a shared foundation:** Source-code-first, progressive, incremental repository intelligence is shared rather than duplicated per module.
-17. **Build, observe, and refine iteratively:** Implement confirmed capabilities module by module, inspect real outputs, and resolve deferred details when implementation provides evidence.
-18. **Modular, language-agnostic analysis with specialized analyzers:** Build the modular backend in TypeScript (`Node.js LTS`) while keeping Repository Intelligence language-agnostic (`Tree-sitter` + specialized analyzers such as `Roslyn` for C#).
+### Principles Highlight (`docs/02_PRODUCT_DEFINITION/PRODUCT_PRINCIPLES.md`)
+Core principles 1–18 govern PR diff-first discovery, commit-specific context, 3-layer separation, bounded batching/rollover, shared Repository Intelligence, and modular language-agnostic analysis; principles 19–24 reinforce **evidence over assumptions**, **uncertainty over false confidence**, **behavioral impact over dependency proximity**, **verified findings over unsupported AI opinions**, **human accountability over automated approval**, and **meaningful review outcomes over technical statistics**. See `docs/02_PRODUCT_DEFINITION/PRODUCT_PRINCIPLES.md` for full definitions.
 
 ---
 
@@ -137,14 +124,14 @@ Do **not** introduce these into the confirmed stack without a documented reason 
 
 ## 6. Development Workflow & Mandatory Rules for AI Agents
 
-1. **Read before acting:** Read relevant architecture and governance documents before modifying or creating a module.
-2. **Follow the confirmed stack:** Implement backend modules in TypeScript on Node.js (LTS) using the confirmed technology baseline; do not introduce deferred technologies (`Rust`, `Go`, `Python`, `Redis`, dedicated message broker, graph database, microservices) without a documented reason and decision.
-3. **Respect module boundaries and contracts:** Keep Repository Intelligence, Context Engine, Impact Analysis, and Decision Engine responsibilities distinct; do not duplicate repository models or leak storage/cache concerns into the Decision Engine.
-4. **Do not introduce unrelated architectural changes:** Stay within the scope of the module being implemented or refined.
-5. **Do not implement deferred decisions without a concrete reason:** Leave `Deferred` items postponed unless implementation exposes a concrete need and the project owner agrees.
-6. **Make uncertainty explicit:** Never convert assumptions, suggestions, or proposed solutions into `Confirmed` decisions.
-7. **Record newly discovered questions:** Add genuine questions uncovered during implementation under `Newly Identified` in `docs/04_DISCOVERY/OPEN_QUESTIONS.md`.
-8. **Keep documentation aligned:** Update relevant documentation when implementation changes an established decision or module contract.
-9. **Test and inspect actual outputs:** Run appropriate tests for each module and inspect actual runtime outputs.
-10. **Evidence-based reporting:** Never claim a module works, is implemented, or is verified without supporting code and test evidence.
-11. **Update `docs/01_PROJECT_GOVERNANCE/PROGRESS.md` accurately:** Distinguish architecture agreed upon, modules ready for implementation, in progress, implemented (unverified), and tested & verified.
+1. **Always inspect existing implementation before changing code:** Read relevant architecture docs and inspect the actual runtime code before modifying or creating a module.
+2. **Consult `docs/PRODUCT_REALITY_REVIEW.md` for known product gaps:** Understand which capabilities are implemented, partially implemented, mocked, or missing rather than assuming docs or UI labels equal intelligence.
+3. **Consult `docs/PRODUCT_ALIGNMENT_ROADMAP.md` for current product-alignment priorities:** Work from the active Product-Alignment milestone (`A1`–`A6`) while preserving `docs/DEVELOPMENT_ROADMAP.md` (`Phase 0`–`13`) as the historical technical record.
+4. **Follow the active milestone and its acceptance criteria:** Implement only the active milestone (currently `A2`) cleanly against its defined verification and acceptance bar.
+5. **Do not automatically start the next milestone after completing one:** Verify acceptance criteria, report results, and wait for explicit direction before advancing milestones.
+6. **Preserve the existing architecture unless evidence justifies a change:** Keep Repository Intelligence, Context Engine, Impact Analysis, and Decision Engine boundaries distinct, and follow the confirmed TypeScript/NestJS/PostgreSQL/Angular/Tree-sitter/Roslyn/Git/ripgrep/Docker stack without introducing `Deferred` technologies (`Rust`, `Go`, `Python`, `Redis`, dedicated message brokers, graph databases, microservices) without documented evidence and explicit agreement.
+7. **Never mark functionality verified without running appropriate tests:** Run unit, integration, and acceptance checks and inspect real outputs before marking anything `Verified`.
+8. **Distinguish implemented, partially implemented, mocked, and missing capabilities:** Apply the status vocabulary strictly; do not represent placeholder schemas or disabled adapters as working features.
+9. **Do not confuse dependency relationships with actual behavioral impact:** Structural graph proximity or symbol-name matches do not automatically prove behavioral regression risk.
+10. **Do not treat the absence of findings as proof of correctness:** Unevaluated dimensions and unexecuted checks must surface transparently (`not_evaluated` / `partially_evaluated`), never `100/100 evaluated`.
+11. **Keep documentation synchronized with verified implementation changes:** Update `docs/01_PROJECT_GOVERNANCE/PROGRESS.md`, roadmaps, engine docs, and `docs/04_DISCOVERY/OPEN_QUESTIONS.md` (`Newly Identified`) when verified code changes established facts.

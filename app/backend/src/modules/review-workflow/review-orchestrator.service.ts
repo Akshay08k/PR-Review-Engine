@@ -138,8 +138,10 @@ export class ReviewOrchestratorService {
       deterministicChecks: options?.deterministicChecks,
     });
 
+    partialFailures.push(...decision.partialFailures);
+
     const limitations = [...decision.limitations];
-    if (partialFailures.length > 0) {
+    if (partialFailures.some((pf) => pf.stage === 'impact_analysis')) {
       limitations.push(
         'Impact Analysis failed partially and was omitted from this review run.',
       );

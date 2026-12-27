@@ -4,11 +4,11 @@
 
 ## Current status
 
-**Stage:** Iterative module-by-module implementation  
-**Development workflow:** `Plan → Implement → Test → Observe → Evaluate → Refine → Verify → Integrate` (see `docs/DEVELOPMENT_ROADMAP.md`)  
-**Current development phase:** `Phase 12 — Performance and Scalability` (`Ready`; `Phase 0`–`Phase 11` are `Verified`)  
-**Current active task:** `None started yet` (next: `Phase 12 — Large repository/400+ file PR optimization, memory/backpressure controls, DB optimization, and benchmarks`)  
-**Implementation status:** Phase 0–11 verified end-to-end; ready to begin Phase 12 (`Performance and Scalability`)  
+**Stage:** Product-Alignment Implementation (`Build → Observe → Evaluate → Refine → Integrate`)  
+**Historical Implementation Baseline:** `Phase 0`–`Phase 11` are `Verified` (`docs/DEVELOPMENT_ROADMAP.md`; notably `Phase 1` Repository Intelligence Foundation and `Phase 2` Code Understanding are `Verified`, through `Phase 11` Security & Reliability; `Phase 12` is `Ready`). The application has a functioning end-to-end persistence, Git diff, syntax-indexing, workflow, and UI baseline.  
+**Product Reality Review (`2026-12-25`):** Audit documented in `docs/PRODUCT_REALITY_REVIEW.md` identified major intelligence, AI change-understanding, high-signal context, evidence-verification, and scoring-honesty gaps.  
+**Active Track (`docs/PRODUCT_ALIGNMENT_ROADMAP.md`):** `Product-Alignment Track` (`A1` is `Verified`)  
+**Next Active Milestone:** `A2 — AI-Powered Change Understanding` (`Ready` — implementation `Not Started`)  
 **Last updated:** 2026-12-25
 
 ---
@@ -27,9 +27,9 @@
 
 - **Confirmed stack:** `TypeScript`, `Node.js (LTS)`, `NestJS` (backend framework), `Angular` (frontend), `PostgreSQL` (relational storage and graph-like relationship traversal initially), `Tree-sitter` (syntax parsing), `Roslyn` (C# semantic analysis), `Git CLI`, `ripgrep` and indexed search, provider-independent AI adapter, and `Docker`.
 - **Language-agnostic analysis:** The TypeScript/NestJS backend does not limit supported repository languages; Repository Intelligence remains language-agnostic (`Tree-sitter` + specialized analyzers like `Roslyn` for C#).
-- **Still open:** Exact durable PostgreSQL-backed job-processing mechanism.
+- **Still open:** Specific LLM provider/model choices behind the adapter, formal scoring weights/thresholds, and enterprise compliance/retention SLAs (`docs/04_DISCOVERY/OPEN_QUESTIONS.md`).
 - **Explicitly deferred (not rejected):** `Rust` (for measured performance-sensitive components), `Go`, `Python`, `Redis`, dedicated message broker, graph database, and microservices.
-- **Implementation note:** Confirmed technology choices are **not** yet implemented in code.
+- **Implementation note:** The confirmed TypeScript/NestJS/PostgreSQL/Angular/Docker stack is implemented across the verified Phase 0–11 technical baseline (`app/`), while remaining intelligence alignment work is tracked under `docs/PRODUCT_ALIGNMENT_ROADMAP.md`.
 
 ---
 
@@ -44,14 +44,15 @@
 
 ### Implementation pipeline buckets
 
-- **Ready for implementation:** `Repository Intelligence`, `Context Engine`, `Impact Analysis`, `Decision Engine`
-- **Currently being implemented:** *None*
-- **Implemented (not yet verified):** *None*
-- **Tested and verified:** *None*
-- **Known limitations & pending integration work:**
-  - No application code, tests, or module interfaces exist yet.
-  - Cross-module integration (Repository Intelligence → Context Engine & Impact Analysis → Decision Engine) pending module implementation.
-  - Security, permissions, compliance, and unresolved scoring/storage details remain `Deferred` in `docs/04_DISCOVERY/OPEN_QUESTIONS.md`.
+- **Historical foundational status (Phases 0–11):** Application code (`app/backend/`, `app/frontend/`), migrations (`001`–`009`), and tests (`21/21` Jest suites, Angular Karma/Jasmine `3/3`) are verified as technical baseline.
+- **Product-Alignment Track (`docs/PRODUCT_ALIGNMENT_ROADMAP.md`):**
+  - **Completed:** `A1 — Epistemic Honesty & Graceful Degradation` (`Verified`)
+  - **Next active milestone:** `A2 — AI-Powered Change Understanding` (`Ready`; `Not Started`)
+  - **Upcoming alignment milestones:** `A3`–`A6` (`Not Started`)
+  - **Deferred infrastructure/scale phases:** `Phase 12 — Performance and Scalability` (`Ready` in `docs/DEVELOPMENT_ROADMAP.md`), `Phase 13 — Release and Deployment` (`Not Started`)
+- **Audited baseline limitations (`docs/PRODUCT_REALITY_REVIEW.md`):**
+  - Foundational modules work technically, but AI is disabled by default (`AI_PROVIDER=none`), change understanding/suggested fixes are missing, `100/100` defaults inflate unverified dimensions (`HRMS PR #1` scored `91/100 Approve With Comments` with zero tests/AI), AI findings lack line/snippet verification, and dependency proximity is conflated with behavioral impact.
+  - Remaining enterprise compliance/SLA and unresolved scoring/storage details remain `Deferred` in `docs/04_DISCOVERY/OPEN_QUESTIONS.md`.
 
 ---
 
@@ -93,6 +94,29 @@
 ---
 
 ## Update log
+
+### 2026-12-25 — Milestone A1 Verified (`Epistemic Honesty & Graceful Degradation`)
+
+- **Discussed / Worked on:** Implemented Milestone `A1` across `DecisionEngine`, `AiService`/`OpenAiCompatibleAdapter`, `ReviewWorkflow`, and `Angular` `PrReviewDashboardComponent`.
+- **Implemented / Verified:**
+  - Added `partially_evaluated` dimension status, structured `EvaluationCoverage`, approval sufficiency gating (`sufficientForApproval`), critical `potential_concern` → `needs_review` escalation, HTTP timeout (`30s`) + safe JSON parsing in AI adapter, and graceful `ai_reasoning` `partialFailures` degradation.
+  - Updated `PrReviewDashboardComponent` to render `Evaluated`, `Partially Evaluated`, and `Not Evaluated` dimension states alongside live coverage chips.
+  - Verified backend `tsc --noEmit`, `eslint`, `nest build`, Jest (`21/21` suites, `43/43` tests passing), Angular `ng build`, Karma/Jasmine (`3/3` passing), and live Docker Compose rebuild (`pr-review-api`, `pr-review-worker`, `pr-review-frontend`, `pr-review-postgres` healthy).
+  - Live `HRMS PR #1` regression test (`9cf971834d`, AI disabled, no build/test runners) shifted cleanly from `91/100 approve_with_comments` to `73/100 needs_review` with `technical_correctness`/`logic_behavior`/`code_quality` marked `partially_evaluated` (`score: null`), `sufficientForApproval: false`, and explicit missing verification areas.
+  - Marked `Milestone A1` as `Verified` and `Milestone A2 — AI-Powered Change Understanding` as `Ready` (`Not Started`).
+- **Next:** Await approval to begin **Milestone A2 (`AI-Powered Change Understanding`)**.
+
+### 2026-12-25 — Product Reality Review & Product-Alignment Track Established
+
+- **Discussed / Worked on:** Conducted a comprehensive code, architecture, and live-PR audit (`HRMS PR #1`, commit `9cf971834dd5850dcfc1c2fd5ea8a45097614bb2`) comparing the verified Phase 0–11 technical implementation against the original product vision.
+- **Documented:**
+  - Created `docs/PRODUCT_REALITY_REVIEW.md` (vision baseline, component reality inventory, 10 critical intelligence findings, Product Gap Matrix, `HRMS PR #1` benchmark, and product direction).
+  - Created `docs/PRODUCT_ALIGNMENT_ROADMAP.md` (Product-Alignment Track Milestones `A1`–`A6`).
+  - Updated `AGENTS.md`, `AGENT_GUIDE.md`, `PROJECT_OVERVIEW.md`, `PRODUCT_PRINCIPLES.md`, `DEVELOPMENT_ROADMAP.md`, `CONTEXT_ENGINE.md`, `DECISION_ENGINE.md`, and `PROGRESS.md` without modifying application code, database schemas, or dependencies.
+- **Checkpoint:**
+  - Historical baseline (`Phase 0`–`Phase 11`, including `Phase 1` and `Phase 2`) remains `Verified` with a functioning end-to-end technical pipeline.
+  - Product-Alignment Track is now active; **Milestone `A1 — Epistemic Honesty & Graceful Degradation`** is `Ready` (`Not Started`).
+- **Next:** Begin **Milestone A1 (`Epistemic Honesty & Graceful Degradation`)** upon approval.
 
 ### 2026-12-25 — Phase 11 Security and Reliability Verified
 
